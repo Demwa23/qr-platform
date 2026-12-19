@@ -1,26 +1,7 @@
-import { payloadSchemas, type QrType } from "@qr/shared";
+import { type QrType } from "@qr/shared";
 import { Field, Input, Select, Textarea } from "./ui";
 
-export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
-  url: { url: "https://" },
-  text: { text: "" },
-  email: { to: "", subject: "", body: "" },
-  phone: { number: "" },
-  sms: { number: "", message: "" },
-  wifi: { ssid: "", password: "", encryption: "WPA", hidden: false },
-  vcard: { firstName: "", lastName: "", organization: "", title: "", phone: "", mobile: "", email: "", website: "", address: "", note: "" },
-  geo: { latitude: 0, longitude: 0, label: "" },
-  event: { title: "", start: "", end: "", location: "", description: "" },
-};
-
-/** Validate with the same schema the API uses; returns field → message. */
-export function validatePayload(type: QrType, payload: Record<string, unknown>): Record<string, string> {
-  const r = (payloadSchemas[type] as any).safeParse(payload);
-  if (r.success) return {};
-  const out: Record<string, string> = {};
-  for (const i of r.error.issues) out[String(i.path[0] ?? "_")] ??= i.message;
-  return out;
-}
+export { DEFAULT_PAYLOADS, validatePayload } from "@qr/shared";
 
 const toLocalInput = (iso: string) => {
   if (!iso) return "";

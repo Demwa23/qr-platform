@@ -17,7 +17,9 @@ export default defineConfig({
     ...(process.env.E2E_CHROME === "1" ? { channel: "chrome" } : {}),
   },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"], ...(process.env.E2E_CHROME === "1" ? { channel: "chrome" } : {}) }, testIgnore: /responsive\.spec\.ts/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], ...(process.env.E2E_CHROME === "1" ? { channel: "chrome" } : {}) }, testIgnore: /(responsive|mobile-app)\.spec\.ts/ },
     { name: "mobile", use: { ...devices["Pixel 7"], ...(process.env.E2E_CHROME === "1" ? { channel: "chrome" } : {}) }, testMatch: /responsive\.spec\.ts/ },
+    // The Expo app's web build (apps/mobile), served on :8081 — exercises the mobile screens against the real API.
+    { name: "mobile-app", use: { ...devices["Pixel 7"], baseURL: process.env.E2E_MOBILE_URL ?? "http://localhost:8081", ...(process.env.E2E_CHROME === "1" ? { channel: "chrome" } : {}) }, testMatch: /mobile-app\.spec\.ts/ },
   ],
 });
