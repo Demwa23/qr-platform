@@ -86,12 +86,29 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
     { prefix: "/api/v1" },
   );
 
+  // Search engines: public marketing pages only; app, API, redirects and landing pages stay out of the index.
+  const PUBLIC_PAGES = ["/", "/pricing", "/features", "/use-cases", "/contact", "/help", "/privacy", "/terms"];
+  app.get("/robots.txt", async (_req, reply) => {
+    const lines = ["User-agent: *", ...PUBLIC_PAGES.map((p) => `Allow: ${p === "/" ? "/$" : p}`), "Allow: /assets/", "Allow: /favicon.svg", "Disallow: /", "", `Sitemap: ${config.APP_URL.replace(/\/$/, "")}/sitemap.xml`];
+    return reply.type("text/plain").header("Cache-Control", "public, max-age=3600").send(lines.join("\n") + "\n");
+  });
+  app.get("/sitemap.xml", async (_req, reply) => {
+    const base = config.APP_URL.replace(/\/$/, "");
+    const urls = PUBLIC_PAGES.map((p) => `  <url><loc>${base}${p === "/" ? "/" : p}</loc><changefreq>${p === "/" || p === "/pricing" ? "weekly" : "monthly"}</changefreq></url>`).join("\n");
+    return reply.type("application/xml").header("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`);
+  });
+
   // Optional: serve the built web app from the API process (single-container deploys).
   if (config.SERVE_WEB_DIR && fs.existsSync(config.SERVE_WEB_DIR)) {
     const root = path.resolve(config.SERVE_WEB_DIR);
     await app.register((await import("@fastify/static")).default, { root, wildcard: false });
     app.setNotFoundHandler((req, reply) => {
-      if (req.method === "GET" && !req.url.startsWith("/api/") && !req.url.startsWith("/r/")) return reply.sendFile("index.html");
+      if (req.method === "GET" && !req.url.startsWith("/api/") && !req.url.startsWith("/r/")) {
+        // Public marketing routes have pre-rendered meta tags (dist/<route>/index.html); everything else is the SPA shell.
+        const clean = req.url.split("?")[0].replace(/\/+$/, "");
+        if (/^\/[a-z0-9-]+$/.test(clean) && fs.existsSync(path.join(root, clean, "index.html"))) return reply.sendFile(`${clean.slice(1)}/index.html`);
+        return reply.sendFile("index.html");
+      }
       return reply.code(404).send({ error: "not_found", message: "Not found" });
     });
   } else {

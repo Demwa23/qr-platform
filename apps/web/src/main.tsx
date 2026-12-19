@@ -6,7 +6,8 @@ import { ApiRequestError } from "@qr/shared";
 import "./index.css";
 import { SessionProvider } from "./lib/session";
 import { DialogProvider, Loading, ToastProvider } from "./components/ui";
-import { AppLayout, RequireAuth, RequireAdmin, GuestOnly } from "./components/Layout";
+import { AppLayout, RequireAuth, RequireAdmin, GuestOnly, HomeGate } from "./components/Layout";
+import { PublicLayout, Landing } from "./pages/Public";
 import { Login, Register, ForgotPassword, ResetPassword, VerifyEmail, AcceptInvite } from "./pages/Auth";
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Codes = lazy(() => import("./pages/Codes"));
@@ -22,6 +23,23 @@ const Billing = lazy(() => import("./pages/Billing"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Templates = lazy(() => import("./pages/Templates"));
 const Admin = lazy(() => import("./pages/admin/Admin"));
+const pub = () => import("./pages/Public");
+const Pricing = lazy(() => pub().then((m) => ({ default: m.Pricing })));
+const Features = lazy(() => pub().then((m) => ({ default: m.Features })));
+const UseCases = lazy(() => pub().then((m) => ({ default: m.UseCases })));
+const Contact = lazy(() => pub().then((m) => ({ default: m.Contact })));
+const Help = lazy(() => pub().then((m) => ({ default: m.Help })));
+const ReportAbuse = lazy(() => pub().then((m) => ({ default: m.ReportAbuse })));
+const Privacy = lazy(() => pub().then((m) => ({ default: m.Privacy })));
+const Terms = lazy(() => pub().then((m) => ({ default: m.Terms })));
+const ProductList = lazy(() => import("./pages/Products").then((m) => ({ default: m.ProductList })));
+const ProductEditor = lazy(() => import("./pages/Products").then((m) => ({ default: m.ProductEditor })));
+const CampaignList = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.CampaignList })));
+const CampaignDetail = lazy(() => import("./pages/Campaigns").then((m) => ({ default: m.CampaignDetail })));
+const Branches = lazy(() => import("./pages/Structure").then((m) => ({ default: m.Branches })));
+const Clients = lazy(() => import("./pages/Structure").then((m) => ({ default: m.Clients })));
+const SupportList = lazy(() => import("./pages/Support").then((m) => ({ default: m.SupportList })));
+const SupportDetail = lazy(() => import("./pages/Support").then((m) => ({ default: m.SupportDetail })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -41,6 +59,17 @@ createRoot(document.getElementById("root")!).render(
           <BrowserRouter>
             <Suspense fallback={<Loading />}>
               <Routes>
+                <Route element={<PublicLayout />}>
+                  <Route path="/" element={<HomeGate><Landing /></HomeGate>} />
+                  <Route path="/pricing" element={<Pricing />} />
+                  <Route path="/features" element={<Features />} />
+                  <Route path="/use-cases" element={<UseCases />} />
+                  <Route path="/contact" element={<Contact />} />
+                  <Route path="/help" element={<Help />} />
+                  <Route path="/report" element={<ReportAbuse />} />
+                  <Route path="/privacy" element={<Privacy />} />
+                  <Route path="/terms" element={<Terms />} />
+                </Route>
                 <Route element={<GuestOnly />}>
                   <Route path="/login" element={<Login />} />
                   <Route path="/register" element={<Register />} />
@@ -51,7 +80,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/accept-invite" element={<AcceptInvite />} />
                 <Route element={<RequireAuth />}>
                   <Route element={<AppLayout />}>
-                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/dashboard" element={<Dashboard />} />
                     <Route path="/codes" element={<Codes />} />
                     <Route path="/codes/new" element={<CreateCode />} />
                     <Route path="/codes/:id" element={<CodeDetail />} />
@@ -63,6 +92,14 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="/api-keys" element={<ApiKeys />} />
                     <Route path="/billing" element={<Billing />} />
                     <Route path="/settings" element={<Settings />} />
+                    <Route path="/products" element={<ProductList />} />
+                    <Route path="/products/:id" element={<ProductEditor />} />
+                    <Route path="/campaigns" element={<CampaignList />} />
+                    <Route path="/campaigns/:id" element={<CampaignDetail />} />
+                    <Route path="/branches" element={<Branches />} />
+                    <Route path="/clients" element={<Clients />} />
+                    <Route path="/support" element={<SupportList />} />
+                    <Route path="/support/:id" element={<SupportDetail />} />
                     <Route element={<RequireAdmin />}>
                       <Route path="/admin/*" element={<Admin />} />
                     </Route>

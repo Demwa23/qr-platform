@@ -8,7 +8,7 @@ function Shell({ title, subtitle, children, footer }: { title: string; subtitle?
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-50 to-slate-100 px-4 py-10">
       <div className="w-full max-w-md">
-        <Link to="/" className="mb-6 flex items-center justify-center gap-2 text-xl font-bold"><img src="/favicon.svg" alt="" className="h-8 w-8" /> QR Platform</Link>
+        <Link to="/" className="mb-6 flex items-center justify-center gap-2 text-xl font-bold"><img src="/favicon.svg" alt="" className="h-8 w-8" /> QR Nexus</Link>
         <div className="rounded-2xl bg-white p-6 shadow-lg sm:p-8">
           <h1 className="text-xl font-bold">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
@@ -74,7 +74,7 @@ export function Register() {
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
   };
   return (
-    <Shell title="Create your account" subtitle="Free plan: unlimited scans on static codes and 3 dynamic codes." footer={<>Already have an account? <Link className="font-medium text-blue-600" to="/login">Sign in</Link></>}>
+    <Shell title="Create your account" subtitle="Free plan: 50 static and 3 dynamic QR codes. No card needed." footer={<>Already have an account? <Link className="font-medium text-blue-600" to="/login">Sign in</Link></>}>
       <form onSubmit={submit} className="space-y-4">
         <FormError error={error} />
         <Field label="Your name"><Input required autoComplete="name" value={f.name} onChange={set("name")} maxLength={100} /></Field>

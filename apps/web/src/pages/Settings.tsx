@@ -1,5 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import type { Branding } from "@qr/shared";
+import type { OrgProfile } from "@qr/shared";
+import { useOrg } from "../components/OrgRefs";
+import { BrandingEditor } from "../components/Branding";
+import { UpgradePrompt } from "../components/Plans";
 import { adoptAccessToken, api, useSession } from "../lib/session";
 import { Button, Card, Confirm, Field, Input, PageHeader, useToast } from "../components/ui";
 import { errorMessage } from "../lib/util";
@@ -44,6 +50,8 @@ export default function Settings() {
             </form>
           </Card>
         )}
+        {s.can("org:update") && <OrgProfileCard />}
+        {s.can("org:update") && <OrgBrandingCard />}
         {s.can("org:delete") && (
           <Card title="Danger zone">
             <p className="mb-3 text-sm text-slate-600">Deleting the workspace removes every code, scan and file in it. Dynamic codes stop working immediately.</p>
@@ -55,5 +63,60 @@ export default function Settings() {
         onConfirm={() => run("del", async () => { await api.deleteOrg(confirmName); setDel(false); await s.reload(); nav("/"); }, "Workspace deleted")}
         message={<div className="space-y-3"><p>Type <b>{s.org?.name}</b> to confirm.</p><Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} aria-label="Workspace name" /></div>} />
     </>
+  );
+}
+
+function OrgProfileCard() {
+  const org = useOrg();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [f, setF] = useState<OrgProfile | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (org.data) setF(org.data.profile); }, [org.data]);
+  if (!f) return null;
+  const set = (k: keyof OrgProfile, v: string) => setF({ ...f, [k]: v });
+  const fields: [keyof OrgProfile, string, string?][] = [["legalName", "Registered business name"], ["taxPin", "KRA PIN (shown on invoices)"], ["email", "Billing email", "email"], ["phone", "Phone", "tel"], ["website", "Website", "url"], ["industry", "Industry"], ["country", "Country"]];
+  return (
+    <Card title="Business profile">
+      <form className="space-y-4" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true);
+        try {
+          const clean = Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === "string" && !v.trim() && k !== "country" ? null : v]));
+          await api.updateOrg({ profile: clean as Partial<OrgProfile> }); toast("Business profile saved"); qc.invalidateQueries({ queryKey: ["org"] });
+        } catch (err) { toast(errorMessage(err), "error"); } finally { setBusy(false); }
+      }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {fields.map(([k, label, type]) => <Field key={k} label={label}><Input type={type ?? "text"} maxLength={200} value={f[k] ?? ""} onChange={(e) => set(k, e.target.value)} /></Field>)}
+          <div className="sm:col-span-2"><Field label="Address"><Input maxLength={300} value={f.address ?? ""} onChange={(e) => set("address", e.target.value)} /></Field></div>
+        </div>
+        <Button type="submit" loading={busy}>Save profile</Button>
+      </form>
+    </Card>
+  );
+}
+
+function OrgBrandingCard() {
+  const org = useOrg();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [b, setB] = useState<Branding | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (org.data) setB(org.data.branding); }, [org.data]);
+  if (!b || !org.data) return null;
+  const l = org.data.plan.limits;
+  return (
+    <Card title="Landing page branding">
+      {!l.customBranding ? <UpgradePrompt compact title="Use your own logo and colours on landing pages">Available on the Business plan and above.</UpgradePrompt> : (
+        <form className="space-y-4" onSubmit={async (e) => {
+          e.preventDefault(); setBusy(true);
+          try { const { logoUrl: _u, ...rest } = b; await api.updateOrg({ branding: rest }); toast("Branding saved"); qc.invalidateQueries({ queryKey: ["org"] }); }
+          catch (err) { toast(errorMessage(err), "error"); } finally { setBusy(false); }
+        }}>
+          <p className="text-sm text-slate-600">Shown on product, social, document, contact and Wi-Fi pages your codes open.</p>
+          <BrandingEditor value={b} onChange={setB} allowHidePoweredBy={l.removeBranding} />
+          <Button type="submit" loading={busy}>Save branding</Button>
+        </form>
+      )}
+    </Card>
   );
 }

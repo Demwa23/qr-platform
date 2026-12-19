@@ -4,7 +4,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { QR_TYPE_LABELS, QR_TYPES, summarizeContent, type QrKind, type QrStatus, type QrType } from "@qr/shared";
 import { api, useSession } from "../lib/session";
 import { Badge, Button, Card, Confirm, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, QrPreview, Select, useDialog, useToast } from "../components/ui";
-import { errorMessage, fmtDate, fmtNum } from "../lib/util";
+import { errorMessage, fmtDate, fmtNum, saveBlob } from "../lib/util";
+import { useOrg, useOrgRefs, type OrgRefsData } from "../components/OrgRefs";
+import type { ListQrQuery } from "@qr/shared";
 
 export default function Codes() {
   const s = useSession();
@@ -20,6 +22,11 @@ export default function Codes() {
     status: (params.get("status") as QrStatus) || undefined,
     folderId: params.get("folderId") || undefined,
     tag: params.get("tag") || undefined,
+    campaignId: params.get("campaignId") || undefined,
+    branchId: params.get("branchId") || undefined,
+    clientId: params.get("clientId") || undefined,
+    category: params.get("category") || undefined,
+    expiry: (params.get("expiry") as ListQrQuery["expiry"]) || undefined,
     sort: params.get("sort") || "created_desc",
     page: Number(params.get("page") ?? 1),
     pageSize: 20,
@@ -43,11 +50,19 @@ export default function Codes() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
   const [foldersOpen, setFoldersOpen] = useState(false);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const refs = useOrgRefs();
+  const org = useOrg();
+  const xlsx = !!org.data?.plan.limits.excelImport;
+  const exportList = async (format: "csv" | "xlsx") => {
+    const { page: _p, pageSize: _s, ...q } = filters;
+    try { saveBlob(await api.exportQr(format, q), `qr-codes.${format}`); } catch (e) { toast(errorMessage(e), "error"); }
+  };
   useEffect(() => setSelected(new Set()), [params]);
 
   const batch = useMutation({
-    mutationFn: (a: { action: Parameters<typeof api.batchQr>[1]; folderId?: string | null; tag?: string }) => api.batchQr([...selected], a.action, { folderId: a.folderId, tag: a.tag }),
-    onSuccess: (r) => { toast(`${r.affected} code(s) updated`); setSelected(new Set()); setConfirmDelete(false); setMoveOpen(false); qc.invalidateQueries({ queryKey: ["qr"] }); qc.invalidateQueries({ queryKey: ["folders"] }); },
+    mutationFn: ({ action, ...extra }: { action: Parameters<typeof api.batchQr>[1] } & Parameters<typeof api.batchQr>[2]) => api.batchQr([...selected], action, extra),
+    onSuccess: (r) => { toast(`${r.affected} code(s) updated`); setSelected(new Set()); setConfirmDelete(false); setMoveOpen(false); setAssignOpen(false); qc.invalidateQueries({ queryKey: ["campaigns"] }); qc.invalidateQueries({ queryKey: ["facets"] }); qc.invalidateQueries({ queryKey: ["qr"] }); qc.invalidateQueries({ queryKey: ["folders"] }); },
     onError: (e) => toast(errorMessage(e), "error"),
   });
 
@@ -59,7 +74,9 @@ export default function Codes() {
     <>
       <PageHeader title="QR codes" subtitle={list.data ? `${fmtNum(list.data.total)} code(s)` : undefined}
         actions={<>
-          <Button variant="secondary" onClick={() => setFoldersOpen(true)}>Folders</Button>
+          <Button variant="secondary" onClick={() => exportList("csv")}>Export CSV</Button>
+          {xlsx && <Button variant="secondary" onClick={() => exportList("xlsx")}>Export Excel</Button>}
+          {org.data?.plan.limits.folders && <Button variant="secondary" onClick={() => setFoldersOpen(true)}>Folders</Button>}
           {s.can("qr:write") && <Link to="/codes/new"><Button>+ Create</Button></Link>}
         </>} />
       <Card>
@@ -73,6 +90,13 @@ export default function Codes() {
             <option value="created_desc">Newest</option><option value="created_asc">Oldest</option><option value="updated_desc">Recently edited</option><option value="name_asc">Name A–Z</option><option value="scans_desc">Most scanned</option>
           </Select>
         </div>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+          {refs.campaigns.length > 0 && <Select aria-label="Campaign" value={filters.campaignId ?? ""} onChange={(e) => setFilter("campaignId", e.target.value)}><option value="">All campaigns</option>{refs.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}
+          {refs.branches.length > 0 && <Select aria-label="Branch" value={filters.branchId ?? ""} onChange={(e) => setFilter("branchId", e.target.value)}><option value="">All branches</option>{refs.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}
+          {refs.clients.length > 0 && <Select aria-label="Client" value={filters.clientId ?? ""} onChange={(e) => setFilter("clientId", e.target.value)}><option value="">All clients</option>{refs.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}
+          {refs.categories.length > 0 && <Select aria-label="Category" value={filters.category ?? ""} onChange={(e) => setFilter("category", e.target.value)}><option value="">All categories</option>{refs.categories.map((c) => <option key={c} value={c}>{c}</option>)}</Select>}
+          <Select aria-label="Expiry" value={filters.expiry ?? ""} onChange={(e) => setFilter("expiry", e.target.value)}><option value="">Any expiry</option><option value="expiring">Expiring in 30 days</option><option value="expired">Expired</option><option value="none">No expiry</option></Select>
+        </div>
         {filters.tag && <div className="mt-3 text-sm">Tag: <Badge tone="blue">{filters.tag}</Badge> <button className="text-blue-600" onClick={() => setFilter("tag", undefined)}>clear</button></div>}
 
         {selected.size > 0 && (
@@ -82,8 +106,10 @@ export default function Codes() {
               <Button variant="secondary" onClick={() => batch.mutate({ action: "activate" })}>Activate</Button>
               <Button variant="secondary" onClick={() => batch.mutate({ action: "pause" })}>Pause</Button>
               <Button variant="secondary" onClick={() => batch.mutate({ action: "archive" })}>Archive</Button>
-              <Button variant="secondary" onClick={() => setMoveOpen(true)}>Move…</Button>
+              {org.data?.plan.limits.folders && <Button variant="secondary" onClick={() => setMoveOpen(true)}>Move…</Button>}
+              <Button variant="secondary" onClick={() => setAssignOpen(true)}>Edit details…</Button>
               <Button variant="secondary" onClick={async () => { const tag = await dialog.prompt({ title: "Add tag", label: "Tag", confirmLabel: "Add tag", maxLength: 40 }); if (tag?.trim()) batch.mutate({ action: "tag", tag: tag.trim() }); }}>Add tag…</Button>
+              <Button variant="secondary" onClick={async () => { const tag = await dialog.prompt({ title: "Remove tag", label: "Tag", confirmLabel: "Remove tag", maxLength: 40 }); if (tag?.trim()) batch.mutate({ action: "untag", tag: tag.trim() }); }}>Remove tag…</Button>
             </>}
             {s.can("qr:delete") && <Button variant="danger" onClick={() => setConfirmDelete(true)}>Delete</Button>}
           </div>
@@ -116,7 +142,7 @@ export default function Codes() {
                         </Link>
                       </td>
                       <td className="hidden py-2 md:table-cell"><Badge tone={q.kind === "dynamic" ? "violet" : "slate"}>{q.kind}</Badge> <span className="text-xs text-slate-500">{QR_TYPE_LABELS[q.type]}</span></td>
-                      <td className="py-2"><Badge tone={q.status === "active" ? "green" : q.status === "paused" ? "amber" : "slate"}>{q.status}</Badge></td>
+                      <td className="py-2"><Badge tone={q.status === "active" ? "green" : q.status === "paused" ? "amber" : "slate"}>{q.status}</Badge>{q.blocked && <> <Badge tone="red">blocked</Badge></>}{q.expiresAt && new Date(q.expiresAt) < new Date() && <> <Badge tone="red">expired</Badge></>}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{q.kind === "dynamic" ? fmtNum(q.scanCount) : "—"}</td>
                       <td className="hidden py-2 text-slate-500 lg:table-cell">{fmtDate(q.createdAt)}</td>
                     </tr>
@@ -133,6 +159,7 @@ export default function Codes() {
         message="Dynamic codes stop working and their analytics are deleted. This can't be undone." onConfirm={() => batch.mutate({ action: "delete" })} />
       <MoveModal open={moveOpen} onClose={() => setMoveOpen(false)} folders={folders.data?.items ?? []} onMove={(folderId) => batch.mutate({ action: "move", folderId })} />
       <FoldersModal open={foldersOpen} onClose={() => setFoldersOpen(false)} />
+      {assignOpen && <AssignModal count={selected.size} refs={refs} loading={batch.isPending} onClose={() => setAssignOpen(false)} onApply={(a) => batch.mutate(a)} />}
     </>
   );
 }
@@ -177,6 +204,42 @@ function FoldersModal({ open, onClose }: { open: boolean; onClose: () => void })
           {folders.data?.items.length === 0 && <li className="py-4 text-center text-sm text-slate-500">No folders yet</li>}
         </ul>
       )}
+    </Modal>
+  );
+}
+
+type Assign = { action: "campaign" | "branch" | "client" | "category" | "expiry" | "owner"; campaignId?: string | null; branchId?: string | null; clientId?: string | null; category?: string | null; expiresAt?: string | null; userId?: string };
+
+/** Bulk-edit campaign, branch, client, category, expiry date or owner of the selected codes. */
+function AssignModal({ count, refs, loading, onClose, onApply }: { count: number; refs: OrgRefsData; loading: boolean; onClose: () => void; onApply: (a: Assign) => void }) {
+  const s = useSession();
+  const members = useQuery({ queryKey: ["members", s.org?.id], queryFn: () => api.members() });
+  const fields: { id: Assign["action"]; label: string; show: boolean }[] = [
+    { id: "category", label: "Category", show: true }, { id: "expiry", label: "Expiry date", show: true },
+    { id: "campaign", label: "Campaign", show: refs.campaignsEnabled && refs.campaigns.length > 0 }, { id: "branch", label: "Branch", show: refs.branches.length > 0 },
+    { id: "client", label: "Client", show: refs.clients.length > 0 }, { id: "owner", label: "Owner", show: s.can("team:manage") },
+  ];
+  const [field, setField] = useState<Assign["action"]>("category");
+  const [value, setValue] = useState("");
+  const apply = () => {
+    const v = value || null;
+    const map: Record<Assign["action"], Assign> = {
+      category: { action: "category", category: v }, expiry: { action: "expiry", expiresAt: v ? new Date(v + "T23:59:59").toISOString() : null },
+      campaign: { action: "campaign", campaignId: v }, branch: { action: "branch", branchId: v }, client: { action: "client", clientId: v }, owner: { action: "owner", userId: value },
+    };
+    onApply(map[field]);
+  };
+  return (
+    <Modal open onClose={onClose} title={`Edit ${count} code(s)`} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button loading={loading} disabled={field === "owner" && !value} onClick={apply}>Apply</Button></>}>
+      <div className="space-y-4">
+        <Field label="Change"><Select value={field} onChange={(e) => { setField(e.target.value as Assign["action"]); setValue(""); }}>{fields.filter((f) => f.show).map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</Select></Field>
+        {field === "category" && <Field label="Category" hint="Leave empty to clear"><Input list="assign-cats" maxLength={60} value={value} onChange={(e) => setValue(e.target.value)} /><datalist id="assign-cats">{refs.categories.map((c) => <option key={c} value={c} />)}</datalist></Field>}
+        {field === "expiry" && <Field label="Expires on" hint="Leave empty to remove the expiry"><Input type="date" value={value} onChange={(e) => setValue(e.target.value)} /></Field>}
+        {field === "campaign" && <Field label="Campaign"><Select value={value} onChange={(e) => setValue(e.target.value)}><option value="">No campaign</option>{refs.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
+        {field === "branch" && <Field label="Branch"><Select value={value} onChange={(e) => setValue(e.target.value)}>{!s.scope?.branchIds && <option value="">Whole organisation</option>}{s.scope?.branchIds && <option value="">Choose…</option>}{refs.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>}
+        {field === "client" && <Field label="Client"><Select value={value} onChange={(e) => setValue(e.target.value)}><option value="">No client</option>{refs.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
+        {field === "owner" && <Field label="New owner"><Select value={value} onChange={(e) => setValue(e.target.value)}><option value="">Choose a member…</option>{members.data?.items.map((m) => <option key={m.userId} value={m.userId}>{m.name || m.email}</option>)}</Select></Field>}
+      </div>
     </Modal>
   );
 }

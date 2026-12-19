@@ -54,7 +54,7 @@ export async function createOrgForUser(db: Db, userId: string, name: string): Pr
 async function sendVerification(db: Db, userId: string, email: string) {
   const token = randomToken();
   await db.query(`INSERT INTO auth_tokens (user_id, type, token_hash, expires_at) VALUES ($1,'verify_email',$2, now() + interval '2 days')`, [userId, sha256(token)]);
-  await queueEmail(db, email, "verify_email", "Verify your email", "Confirm your email address to finish setting up your QR Platform account.", {
+  await queueEmail(db, email, "verify_email", "Verify your email", "Confirm your email address to finish setting up your QR Nexus account.", {
     label: "Verify email",
     url: `${config.APP_URL}/verify-email?token=${encodeURIComponent(token)}`,
   });

@@ -34,7 +34,7 @@ export async function renderExport(content: string, style: QrStyle, format: Expo
   const pt = 288; // 4 inches wide
   const h = (pt * height) / width;
   const margin = 36;
-  const doc = new PDFDocument({ size: [pt + margin * 2, h + margin * 2 + (title ? 24 : 0)], margin: 0, info: { Title: title ?? "QR code", Producer: "QR Platform" } });
+  const doc = new PDFDocument({ size: [pt + margin * 2, h + margin * 2 + (title ? 24 : 0)], margin: 0, info: { Title: title ?? "QR code", Producer: "QR Nexus" } });
   doc.image(png, margin, margin, { width: pt });
   if (title) doc.fontSize(11).fillColor("#111111").text(title, margin, h + margin + 8, { width: pt, align: "center", ellipsis: true, height: 16 });
   return pdfToBuffer(doc);
@@ -42,7 +42,7 @@ export async function renderExport(content: string, style: QrStyle, format: Expo
 
 /** A printable A4 sheet: a grid of codes with their name and short link underneath. */
 export async function renderPdfSheet(items: { name: string; content: string; style: QrStyle; caption?: string | null }[]): Promise<Buffer> {
-  const doc = new PDFDocument({ size: "A4", margin: 36, info: { Title: "QR codes", Producer: "QR Platform" } });
+  const doc = new PDFDocument({ size: "A4", margin: 36, info: { Title: "QR codes", Producer: "QR Nexus" } });
   const cols = 3, rows = 4;
   const pageW = doc.page.width - 72, pageH = doc.page.height - 72;
   const cellW = pageW / cols, cellH = pageH / rows;

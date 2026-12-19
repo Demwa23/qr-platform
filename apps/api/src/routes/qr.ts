@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { encodeContent, normalizeStyle, parsePayload, QR_TYPES, styleWarnings } from "@qr/shared";
-import { one, many } from "../db.js";
+import { one, many, system } from "../db.js";
 import { badRequest, notFound } from "../errors.js";
 import { assertInScope, requireOrg } from "../lib/context.js";
 import { parse, idParam } from "../lib/validate.js";
@@ -182,6 +182,8 @@ export async function qrRoutes(app: FastifyInstance) {
       return getQrRow(db, ctx.orgId, id);
     });
     const buf = await renderExport(encodedFor(row), normalizeStyle(row.style), q.format, q.size, row.name);
+    // Getting-started checklist: remember the first download (organizations is owner-writable only, so bypass RLS for this flag).
+    await system((db) => db.query(`UPDATE organizations SET onboarding = COALESCE(onboarding, '{}'::jsonb) || '{"downloaded":true}'::jsonb WHERE id=$1 AND NOT COALESCE(onboarding ? 'downloaded', false)`, [ctx.orgId])).catch(() => {});
     return reply
       .type(MIME[q.format])
       .header("Content-Disposition", `attachment; filename="${fileName(row.name, q.format)}"`)

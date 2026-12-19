@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { NotificationBell } from "./Notifications";
+import { AnnouncementBar } from "../pages/Public";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useSession, api } from "../lib/session";
 import { Button, Loading, Modal, Field, Input, useToast } from "./ui";
@@ -18,31 +20,44 @@ export function GuestOnly() {
   if (s.status === "loading") return <Loading />;
   if (s.status === "authenticated") {
     const next = new URLSearchParams(loc.search).get("next");
-    return <Navigate to={next && next.startsWith("/") && !next.startsWith("//") ? next : "/"} replace />;
+    return <Navigate to={next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard"} replace />;
   }
   return <Outlet />;
 }
 
+/** "/" shows the marketing home page to visitors and sends signed-in users to their dashboard. */
+export function HomeGate({ children }: { children: ReactNode }) {
+  const s = useSession();
+  if (s.status === "loading") return <Loading />;
+  if (s.status === "authenticated") return <Navigate to="/dashboard" replace />;
+  return <>{children}</>;
+}
+
 export function RequireAdmin() {
   const s = useSession();
-  if (!s.user?.isPlatformAdmin) return <Navigate to="/" replace />;
+  if (!s.user?.isPlatformAdmin) return <Navigate to="/dashboard" replace />;
   return <Outlet />;
 }
 
 const nav = [
-  { to: "/", label: "Dashboard", icon: "▦", end: true },
+  { to: "/dashboard", label: "Dashboard", icon: "▦", end: true },
   { to: "/codes", label: "QR codes", icon: "▣" },
   { to: "/codes/new", label: "Create", icon: "+" },
+  { to: "/products", label: "Products", icon: "◫" },
+  { to: "/campaigns", label: "Campaigns", icon: "⚑" },
   { to: "/templates", label: "Studio templates", icon: "◐" },
   { to: "/bulk", label: "Bulk generate", icon: "☰" },
   { to: "/analytics", label: "Analytics", icon: "◔" },
   { to: "/scanner", label: "Scanner", icon: "⌖" },
 ];
 const manage = [
+  { to: "/branches", label: "Branches", icon: "⌂", perm: "qr:read" as const },
+  { to: "/clients", label: "Clients", icon: "◎", perm: "qr:read" as const },
   { to: "/team", label: "Team", icon: "☺", perm: "qr:read" as const },
   { to: "/api-keys", label: "API keys", icon: "⚿", perm: "apikeys:manage" as const },
   { to: "/billing", label: "Billing", icon: "$", perm: "qr:read" as const },
   { to: "/settings", label: "Settings", icon: "⚙", perm: "qr:read" as const },
+  { to: "/support", label: "Help & support", icon: "?", perm: "qr:read" as const },
 ];
 
 function NewOrgModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -83,10 +98,10 @@ export function AppLayout() {
   );
   const sidebar = (
     <nav className="flex h-full flex-col gap-1 p-3">
-      <Link to="/" className="mb-3 flex items-center gap-2 px-3 py-2 text-lg font-bold"><img src="/favicon.svg" alt="" className="h-7 w-7" /> QR Platform</Link>
+      <Link to="/dashboard" className="mb-3 flex items-center gap-2 px-3 py-2 text-lg font-bold"><img src="/favicon.svg" alt="" className="h-7 w-7" /> QR Nexus</Link>
       <label className="mb-3 px-1">
         <span className="sr-only">Workspace</span>
-        <select aria-label="Workspace" value={s.org?.id ?? ""} onChange={(e) => (e.target.value === "__new" ? setNewOrg(true) : (s.setOrg(e.target.value), navigate("/")))}
+        <select aria-label="Workspace" value={s.org?.id ?? ""} onChange={(e) => (e.target.value === "__new" ? setNewOrg(true) : (s.setOrg(e.target.value), navigate("/dashboard")))}
           className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
           {s.orgs.map((o) => <option key={o.id} value={o.id}>{o.name} · {o.planId}</option>)}
           <option value="__new">+ New workspace…</option>
@@ -111,10 +126,17 @@ export function AppLayout() {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-200 bg-white lg:block">{sidebar}</aside>
       {open && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setOpen(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-50 w-72 transform border-r border-slate-200 bg-white transition-transform lg:hidden ${open ? "translate-x-0" : "-translate-x-full"}`}>{sidebar}</aside>
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
-        <button onClick={() => setOpen(true)} className="rounded-lg p-2 hover:bg-slate-100" aria-label="Open menu">☰</button>
+      <AnnouncementBar />
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur">
+        <button onClick={() => setOpen(true)} className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" aria-label="Open menu">☰</button>
         <span className="font-semibold">{s.org?.name}</span>
+        {s.org && <Link to="/billing" className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium capitalize text-slate-600 hover:bg-blue-50 hover:text-blue-700">{s.org.planId}</Link>}
+        <div className="ml-auto flex items-center gap-1">
+          {s.org && s.can("qr:write") && <Link to="/codes/new" className="hidden sm:block"><Button>+ Create QR code</Button></Link>}
+          <NotificationBell />
+        </div>
       </header>
+      {s.org?.suspended && <div className="bg-red-600 px-4 py-2 text-center text-sm text-white">This workspace is suspended. Codes don't redirect and changes are blocked. <Link to="/support" className="underline">Contact support</Link>.</div>}
       {s.user && !s.user.emailVerified && <VerifyBanner />}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         {s.org ? <Outlet /> : <NoOrg onCreate={() => setNewOrg(true)} />}

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "QR Platform",
+    "name": "QR Nexus",
     "slug": "qr-platform",
     "scheme": "qrplatform",
     "version": "1.0.0",
@@ -28,8 +28,8 @@
       "expo-secure-store",
       "expo-sharing",
       "expo-web-browser",
-      ["expo-camera", { "cameraPermission": "Allow QR Platform to use the camera to scan QR codes.", "recordAudioAndroid": false, "barcodeScannerEnabled": true }],
-      ["expo-image-picker", { "photosPermission": "Allow QR Platform to read a photo to scan a QR code or use it as a logo." }]
+      ["expo-camera", { "cameraPermission": "Allow QR Nexus to use the camera to scan QR codes.", "recordAudioAndroid": false, "barcodeScannerEnabled": true }],
+      ["expo-image-picker", { "photosPermission": "Allow QR Nexus to read a photo to scan a QR code or use it as a logo." }]
     ],
     "extra": { "apiUrl": "http://localhost:4000" }
   }

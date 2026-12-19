@@ -30,7 +30,7 @@ export default function Login() {
     <SafeAreaView style={s.screen}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={[s.scroll, { flexGrow: 1, justifyContent: "center" }]} keyboardShouldPersistTaps="handled">
-          <Text style={[s.h1, { fontSize: 28 }]}>QR Platform</Text>
+          <Text style={[s.h1, { fontSize: 28 }]}>QR Nexus</Text>
           <Text style={[s.hint, { marginBottom: 24, fontSize: 15 }]}>Sign in to manage your QR codes</Text>
           {error && <ErrorBox message={error} />}
           <Field label="Email"><Input value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" accessibilityLabel="Email" /></Field>
