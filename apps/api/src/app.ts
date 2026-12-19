@@ -1,0 +1,93 @@
+import path from "node:path";
+import fs from "node:fs";
+import Fastify, { type FastifyInstance } from "fastify";
+import cors from "@fastify/cors";
+import helmet from "@fastify/helmet";
+import rateLimit from "@fastify/rate-limit";
+import cookie from "@fastify/cookie";
+import multipart from "@fastify/multipart";
+import { ZodError } from "zod";
+import { QrCapacityError } from "@qr/shared";
+import { config } from "./config.js";
+import { AppError } from "./errors.js";
+import { authenticate } from "./lib/context.js";
+import { authRoutes } from "./routes/auth.js";
+import { orgRoutes } from "./routes/orgs.js";
+import { qrRoutes } from "./routes/qr.js";
+import { bulkRoutes } from "./routes/bulk.js";
+import { billingRoutes } from "./routes/billing.js";
+import { adminRoutes } from "./routes/admin.js";
+import { publicRoutes } from "./routes/public.js";
+
+export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: opts.logger === false ? false : { level: config.LOG_LEVEL, redact: ["req.headers.authorization", "req.headers.cookie"] },
+    trustProxy: config.TRUST_PROXY,
+    bodyLimit: 2 * 1024 * 1024,
+  });
+
+  const origins = config.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean);
+  await app.register(cors, {
+    origin: (origin, cb) => cb(null, !origin || origins.includes(origin)),
+    credentials: true,
+    exposedHeaders: ["Content-Disposition", "X-Style-Warnings"],
+  });
+  await app.register(helmet, { contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } });
+  await app.register(cookie);
+  await app.register(multipart, { limits: { fileSize: config.BULK_MAX_UPLOAD_BYTES, files: 1, fields: 5 } });
+  await app.register(rateLimit, {
+    max: config.RATE_LIMIT_MAX,
+    timeWindow: "1 minute",
+    ...(config.REDIS_URL ? { redis: new (await import("ioredis" as any)).default(config.REDIS_URL) } : {}),
+    // In tests every request comes from 127.0.0.1; keep limits but make them per-test-run generous.
+    allowList: config.NODE_ENV === "test" ? () => process.env.TEST_RATE_LIMIT !== "1" : undefined,
+  });
+
+  app.decorateRequest("authInfo", null);
+  app.addHook("onRequest", async (req) => {
+    if (req.url.startsWith("/api/")) req.authInfo = await authenticate(req);
+  });
+
+  app.setErrorHandler((err: any, req, reply) => {
+    if (err instanceof AppError) return reply.code(err.statusCode).send({ error: err.code, message: err.message, details: err.details });
+    if (err instanceof ZodError) return reply.code(400).send({ error: "bad_request", message: err.issues[0]?.message ?? "Invalid input", details: err.issues });
+    if (err instanceof QrCapacityError) return reply.code(400).send({ error: "bad_request", message: err.message });
+    if (err.statusCode === 429) return reply.code(429).send({ error: "rate_limited", message: "Too many requests, slow down and try again shortly." });
+    if (err.code === "FST_REQ_FILE_TOO_LARGE") return reply.code(413).send({ error: "too_large", message: "File is too large" });
+    if (err.validation || (err.statusCode && err.statusCode < 500)) return reply.code(err.statusCode ?? 400).send({ error: "bad_request", message: err.message });
+    if (err.code === "23505") return reply.code(409).send({ error: "conflict", message: "That already exists" });
+    if (err.code === "42501") {
+      req.log.error({ err }, "row-level security violation");
+      return reply.code(403).send({ error: "forbidden", message: "Access denied" });
+    }
+    req.log.error({ err }, "unhandled error");
+    return reply.code(500).send({ error: "internal", message: "Something went wrong. Please try again." });
+  });
+
+  await app.register(publicRoutes);
+  await app.register(
+    async (api) => {
+      await api.register(authRoutes);
+      await api.register(orgRoutes);
+      await api.register(qrRoutes);
+      await api.register(bulkRoutes);
+      await api.register(billingRoutes);
+      await api.register(adminRoutes);
+    },
+    { prefix: "/api/v1" },
+  );
+
+  // Optional: serve the built web app from the API process (single-container deploys).
+  if (config.SERVE_WEB_DIR && fs.existsSync(config.SERVE_WEB_DIR)) {
+    const root = path.resolve(config.SERVE_WEB_DIR);
+    await app.register((await import("@fastify/static")).default, { root, wildcard: false });
+    app.setNotFoundHandler((req, reply) => {
+      if (req.method === "GET" && !req.url.startsWith("/api/") && !req.url.startsWith("/r/")) return reply.sendFile("index.html");
+      return reply.code(404).send({ error: "not_found", message: "Not found" });
+    });
+  } else {
+    app.setNotFoundHandler((_req, reply) => reply.code(404).send({ error: "not_found", message: "Not found" }));
+  }
+
+  return app;
+}

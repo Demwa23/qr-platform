@@ -110,9 +110,12 @@ export async function summary(db: Db, orgId: string, range: Range, qrId?: string
   );
   const breakdown = (col: string) =>
     many(db, `SELECT coalesce(${col}, 'Unknown') AS key, count(*)::int AS count FROM scan_events WHERE ${filter} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`, base);
-  const [byCountry, byDevice, byOs, byBrowser, byCity] = await Promise.all([
-    breakdown("country"), breakdown("device_type"), breakdown("os"), breakdown("browser"), breakdown("city"),
-  ]);
+  // Sequential: these share one transaction connection.
+  const byCountry = await breakdown("country");
+  const byDevice = await breakdown("device_type");
+  const byOs = await breakdown("os");
+  const byBrowser = await breakdown("browser");
+  const byCity = await breakdown("city");
   const result: ScanSummary = {
     total: totals.total,
     unique: totals.uniq,

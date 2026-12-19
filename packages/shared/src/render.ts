@@ -62,6 +62,25 @@ function circlePath(cx: number, cy: number, r: number): string {
   return `M${f(cx - r)} ${f(cy)}a${f(r)} ${f(r)} 0 1 0 ${f(2 * r)} 0a${f(r)} ${f(r)} 0 1 0 ${f(-2 * r)} 0Z`;
 }
 
+/** Alignment pattern centres for a QR version (ISO/IEC 18004 table E.1). */
+function alignmentCenters(version: number): [number, number][] {
+  if (version < 2) return [];
+  const size = version * 4 + 17;
+  const count = Math.floor(version / 7) + 2;
+  const step = size === 145 ? 26 : Math.ceil((size - 13) / (2 * count - 2)) * 2;
+  const coords = [size - 7];
+  for (let i = 1; i < count - 1; i++) coords[i] = coords[i - 1]! - step;
+  coords.push(6);
+  coords.reverse();
+  const out: [number, number][] = [];
+  for (const r of coords)
+    for (const c of coords) {
+      if ((r === 6 && c === 6) || (r === 6 && c === size - 7) || (r === size - 7 && c === 6)) continue;
+      out.push([c, r]);
+    }
+  return out;
+}
+
 function inFinder(x: number, y: number, n: number): boolean {
   return (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
 }
@@ -77,15 +96,13 @@ function eyeFramePath(x: number, y: number, style: QrStyle["eyeFrameStyle"]): st
   }
 }
 
-function eyeBallPath(x: number, y: number, style: QrStyle["eyeBallStyle"]): string {
-  switch (style) {
-    case "circle":
-      return circlePath(x + 3.5, y + 3.5, 1.5);
-    case "rounded":
-      return roundedRectPath(x + 2, y + 2, 3, 3, 1, 1, 1, 1);
-    default:
-      return roundedRectPath(x + 2, y + 2, 3, 3, 0, 0, 0, 0);
-  }
+function eyeBallPath(x: number, y: number, style: QrStyle["eyeBallStyle"], frame: QrStyle["eyeFrameStyle"]): string {
+  // Decoders check the 1:1:3:1:1 finder ratios along diagonals too, so the inner ball's shape must stay close to the
+  // frame's shape. The chosen ball style sets the corner radius, kept within a range that matches the frame.
+  const wanted = style === "circle" ? 1.5 : style === "rounded" ? 1 : 0;
+  const r = frame === "square" ? Math.min(wanted, 0.5) : frame === "rounded" ? Math.min(Math.max(wanted, 0.6), 1.2) : Math.max(wanted, 1);
+  if (r >= 1.5) return circlePath(x + 3.5, y + 3.5, 1.5);
+  return roundedRectPath(x + 2, y + 2, 3, 3, r, r, r, r);
 }
 
 export interface RenderOptions {
@@ -126,6 +143,14 @@ export function renderQrSvg(content: string, styleInput: QrStyleInput | QrStyle 
     !!logoBox && style.logo!.excavate && x + 1 > logoBox.x - 0.5 && x < logoBox.x + logoBox.s + 0.5 && y + 1 > logoBox.y - 0.5 && y < logoBox.y + logoBox.s + 0.5;
 
   const dark = (x: number, y: number) => m.isDark(x, y) && !inFinder(x, y, n) && !excavated(x, y);
+  // Alignment patterns are drawn as solid squares whatever the dot style: decoders locate them by run-length ratios,
+  // which round dots break at high resolutions.
+  const aligned = new Set<number>();
+  for (const [cx, cy] of alignmentCenters(m.version))
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) aligned.add((cy + dy) * n + (cx + dx));
+  // Timing patterns (row 6 and column 6) likewise.
+  for (let i = 8; i < n - 8; i++) { aligned.add(6 * n + i); aligned.add(i * n + 6); }
+  let alignPath = "";
 
   // Data modules
   let dataPath = "";
@@ -147,8 +172,12 @@ export function renderQrSvg(content: string, styleInput: QrStyleInput | QrStyle 
         if (!dark(x, y)) continue;
         const X = o + x;
         const Y = o + y;
+        if (aligned.has(y * n + x)) {
+          alignPath += `M${X} ${Y}h1v1h-1Z`;
+          continue;
+        }
         if (style.dotStyle === "dots") {
-          dataPath += circlePath(X + 0.5, Y + 0.5, 0.45);
+          dataPath += circlePath(X + 0.5, Y + 0.5, 0.5);
         } else if (style.dotStyle === "extra-rounded") {
           dataPath += roundedRectPath(X + 0.07, Y + 0.07, 0.86, 0.86, 0.3, 0.3, 0.3, 0.3);
         } else {
@@ -167,7 +196,7 @@ export function renderQrSvg(content: string, styleInput: QrStyleInput | QrStyle 
   let eyeBall = "";
   for (const [ex, ey] of eyes) {
     eyeFrame += eyeFramePath(o + ex, o + ey, style.eyeFrameStyle);
-    eyeBall += eyeBallPath(o + ex, o + ey, style.eyeBallStyle);
+    eyeBall += eyeBallPath(o + ex, o + ey, style.eyeBallStyle, style.eyeFrameStyle);
   }
 
   // Frame geometry (module units)
@@ -221,7 +250,7 @@ export function renderQrSvg(content: string, styleInput: QrStyleInput | QrStyle 
   // QR area
   parts.push(`<g transform="translate(${f(qrX)} ${f(qrY)})">`);
   if (!style.transparentBg) parts.push(`<rect x="0" y="0" width="${W}" height="${W}" fill="${style.bgColor}"/>`);
-  if (dataPath) parts.push(`<path fill="${fill}" d="${dataPath}"/>`);
+  if (dataPath || alignPath) parts.push(`<path fill="${fill}" d="${dataPath}${alignPath}"/>`);
   parts.push(`<path fill="${eyeFill}" fill-rule="evenodd" d="${eyeFrame}"/>`);
   parts.push(`<path fill="${eyeFill}" d="${eyeBall}"/>`);
   if (style.logo && logoBox) {

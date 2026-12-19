@@ -86,17 +86,20 @@ export async function login(email: string, password: string, meta: { ua?: string
 
 /** Rotate a refresh token. Presenting an already-rotated token revokes the whole session family (theft detection). */
 export async function refresh(refreshToken: string, meta: { ua?: string; ip?: string }): Promise<TokenPair> {
-  return system(async (db) => {
+  const result = await system(async (db) => {
     const s = await one(db, `SELECT s.*, u.disabled_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1 FOR UPDATE OF s`, [sha256(refreshToken)]);
     if (!s) throw unauthorized("Invalid session");
     if (s.revoked_at) {
+      // Commit the family revocation before reporting the failure.
       await db.query(`UPDATE sessions SET revoked_at = now() WHERE family_id=$1 AND revoked_at IS NULL`, [s.family_id]);
-      throw unauthorized("Session was revoked");
+      return null;
     }
     if (new Date(s.expires_at) < new Date() || s.disabled_at) throw unauthorized("Session expired");
     await db.query(`UPDATE sessions SET revoked_at = now() WHERE id=$1`, [s.id]);
     return issueSession(db, s.user_id, meta, s.family_id);
   });
+  if (!result) throw unauthorized("Session was revoked");
+  return result;
 }
 
 export async function logout(refreshToken: string) {

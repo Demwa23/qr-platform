@@ -26,7 +26,7 @@ export async function queueEmail(db: Db, to: string, template: string, subject: 
   await enqueue(db, "email.send", { outboxId: r.rows[0].id });
 }
 
-let transport: nodemailer.Transporter | null = null;
+let transport: ReturnType<typeof nodemailer.createTransport> | null = null;
 function getTransport() {
   if (!config.SMTP_URL) return null;
   transport ??= nodemailer.createTransport(config.SMTP_URL);

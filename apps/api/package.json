@@ -27,10 +27,11 @@
     "@fastify/static": "^9.0.0",
     "@qr/shared": "*",
     "@resvg/resvg-js": "^2.6.2",
-    "archiver": "^8.0.0",
+    "archiver": "^7.0.1",
     "csv-parse": "^7.0.3",
     "dotenv": "^17.0.0",
     "fastify": "^5.12.10",
+    "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.3",
     "maxmind": "^5.0.0",
     "nodemailer": "^10.6.8",
@@ -41,7 +42,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/archiver": "*",
+    "@types/archiver": "^6.0.4",
     "@types/jsonwebtoken": "*",
     "@types/node": "^22",
     "@types/nodemailer": "*",
