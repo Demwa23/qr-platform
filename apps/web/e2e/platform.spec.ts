@@ -1,0 +1,125 @@
+import { test, expect, type Page } from "@playwright/test";
+import fs from "node:fs";
+
+const API = process.env.E2E_API_URL ?? "http://localhost:4000";
+const DEMO = { email: process.env.SEED_EMAIL ?? "demo@example.com", password: process.env.SEED_PASSWORD ?? "demo-password-123" };
+
+async function login(page: Page, email: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
+}
+
+test("sign up, create a dynamic code, download it and change where it points", async ({ page, request }) => {
+  const email = `e2e-${Date.now()}@example.com`;
+  await page.goto("/register");
+  await page.getByLabel("Your name").fill("E2E Tester");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("e2e-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: /Welcome back, E2E/ })).toBeVisible();
+  await expect(page.getByText("No QR codes yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Create your first code" }).click();
+  await page.getByLabel("Website URL").fill("https://first.example.com/");
+  await page.getByLabel("Name").fill("Shop window");
+  await page.getByRole("button", { name: "Next: design →" }).click();
+  await page.getByRole("radiogroup", { name: "Dots" }).getByRole("radio", { name: "Dots", exact: true }).click();
+  await page.getByRole("button", { name: "Create QR code" }).click();
+  await expect(page.getByRole("heading", { name: "Shop window" })).toBeVisible();
+
+  const shortUrl = (await page.locator("code").first().textContent())!.trim();
+  expect(shortUrl).toMatch(/\/r\/[0-9A-Za-z]{7}$/);
+  let r = await request.get(shortUrl.replace(/^https?:\/\/[^/]+/, API), { maxRedirects: 0 });
+  expect(r.status()).toBe(302);
+  expect(r.headers()["location"]).toBe("https://first.example.com/");
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "PNG" }).click()]);
+  expect(download.suggestedFilename()).toBe("Shop-window.png");
+  const file = await download.path();
+  expect(fs.readFileSync(file!).subarray(1, 4).toString()).toBe("PNG");
+
+  await page.getByLabel("Website URL").fill("https://second.example.com/");
+  await page.getByRole("button", { name: "Update destination" }).click();
+  await expect(page.getByText("Saved")).toBeVisible();
+  r = await request.get(shortUrl.replace(/^https?:\/\/[^/]+/, API), { maxRedirects: 0 });
+  expect(r.headers()["location"]).toBe("https://second.example.com/");
+
+  await page.getByRole("tab", { name: "Change history" }).click();
+  await expect(page.getByText("https://second.example.com/")).toBeVisible();
+  await page.getByRole("tab", { name: "Analytics" }).click();
+  await expect(page.getByText("Unique visitors")).toBeVisible();
+});
+
+test("static Wi-Fi code with live studio preview", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/codes/new");
+  await page.getByRole("button", { name: /Wi-Fi network/ }).click();
+  await page.getByLabel("Network name (SSID)").fill("Lobby");
+  await page.getByLabel("Password").fill("welcome-123");
+  await page.getByRole("radio", { name: /^static/ }).check();
+  await page.getByRole("button", { name: "Next: design →" }).click();
+  const preview = page.locator(".qr-preview").last();
+  const before = await preview.innerHTML();
+  await page.getByLabel("Foreground", { exact: true }).fill("#7c3aed");
+  await expect.poll(async () => preview.innerHTML()).not.toBe(before);
+  await page.getByRole("radio", { name: "Banner" }).click();
+  await expect(preview.locator("text")).toHaveText("SCAN ME");
+  await page.getByRole("button", { name: "Create QR code" }).click();
+  await expect(page.getByRole("heading", { name: "Wi-Fi network code" })).toBeVisible();
+});
+
+test("code list search and filters", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/codes");
+  await page.getByLabel("Search").fill("Menu");
+  await expect(page.getByRole("link", { name: /Menu/ }).first()).toBeVisible();
+  await page.getByLabel("Kind").selectOption("static");
+  await expect(page.getByText("No codes match")).toBeVisible();
+});
+
+test("bulk generation from CSV", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/bulk");
+  await page.getByLabel("CSV file").setInputFiles({ name: "codes.csv", mimeType: "text/csv", buffer: Buffer.from("name,url\nFlyer A,https://a.example.com\nFlyer B,https://b.example.com\n") });
+  await page.getByLabel("Code type").selectOption("static");
+  await page.getByRole("button", { name: "Generate codes" }).click();
+  await expect(page.getByText("Bulk job started")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download ZIP" }).first()).toBeVisible({ timeout: 30_000 });
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download ZIP" }).first().click()]);
+  expect(download.suggestedFilename()).toMatch(/\.zip$/);
+});
+
+test("analytics, billing, team and admin pages load real data", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/analytics");
+  await expect(page.getByText("Scans over time")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
+  await page.goto("/billing");
+  await expect(page.getByText("Current plan")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Business" })).toBeVisible();
+  await page.goto("/team");
+  await expect(page.getByText(DEMO.email).first()).toBeVisible();
+  await page.goto("/admin");
+  await expect(page.getByText("Workspaces").first()).toBeVisible();
+  await page.getByRole("link", { name: "Users" }).click();
+  await expect(page.getByRole("cell", { name: DEMO.email })).toBeVisible();
+  await page.getByRole("link", { name: "Plans" }).click();
+  await expect(page.getByText("Price (KES / 30 days)").first()).toBeVisible();
+});
+
+test("scanner reads a QR image", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  const res = await page.request.post(`${API}/api/v1/auth/login`, { data: DEMO });
+  const { accessToken } = await res.json();
+  const me = await (await page.request.get(`${API}/api/v1/me`, { headers: { authorization: `Bearer ${accessToken}` } })).json();
+  const orgId = me.organizations[0].id;
+  const list = await (await page.request.get(`${API}/api/v1/qr?search=Menu`, { headers: { authorization: `Bearer ${accessToken}`, "x-org-id": orgId } })).json();
+  const png = await (await page.request.get(`${API}/api/v1/qr/${list.items[0].id}/download?format=png&size=600`, { headers: { authorization: `Bearer ${accessToken}`, "x-org-id": orgId } })).body();
+  await page.goto("/scanner");
+  await page.locator('input[type="file"]').setInputFiles({ name: "menu.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByText(list.items[0].shortUrl)).toBeVisible();
+  await expect(page.getByText("This is your code")).toBeVisible();
+});

@@ -43,7 +43,8 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   // Web clients use the httpOnly cookie (plus a custom header as CSRF protection); mobile clients send the token in the body.
-  app.post("/auth/refresh", strict, async (req, reply) => {
+  // Refresh runs on every page load, so it gets a looser limit than credential endpoints (offices share one IP).
+  app.post("/auth/refresh", { config: { rateLimit: { max: Math.max(120, config.AUTH_RATE_LIMIT_MAX), timeWindow: "1 minute" } } }, async (req, reply) => {
     const bodyToken = (req.body as any)?.refreshToken;
     let token: string | undefined = typeof bodyToken === "string" ? bodyToken : undefined;
     if (!token) {
