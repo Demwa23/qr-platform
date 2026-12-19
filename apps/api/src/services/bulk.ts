@@ -7,7 +7,7 @@ import { badRequest, planLimit } from "../errors.js";
 import { audit } from "./audit.js";
 import { enqueue } from "./jobs.js";
 import { getOrgPlan, getUsage } from "./plans.js";
-import { createQr, encodedFor } from "./qr.js";
+import { assertRefs, createQr, encodedFor } from "./qr.js";
 import { renderExport, renderPdfSheet, MIME, type ExportFormat } from "./export.js";
 import { storage } from "./storage.js";
 import { toCsv } from "./analytics.js";
@@ -51,7 +51,7 @@ export function rowToInput(row: Record<string, string>, defaultType: QrType, ind
   if (type === "text" && !payload.text && norm.content) payload.text = norm.content;
   const name = norm.name || (payload.url as string) || (payload.title as string) || `Code ${index + 1}`;
   const tags = norm.tags ? norm.tags.split(/[;|]/).map((t) => t.trim()).filter(Boolean).slice(0, 20) : [];
-  return { name: String(name).slice(0, 120), type, payload, tags };
+  return { name: String(name).slice(0, 120), type, payload, tags, ...(norm.category ? { category: norm.category.slice(0, 60) } : {}) };
 }
 
 export function parseCsv(buf: Buffer): Record<string, string>[] {
@@ -69,6 +69,10 @@ export interface BulkOptions {
   style?: unknown;
   folderId?: string | null;
   size?: number;
+  campaignId?: string | null;
+  branchId?: string | null;
+  clientId?: string | null;
+  category?: string | null;
 }
 
 export async function createBulkJob(orgId: string, userId: string | null, rows: Record<string, string>[], opts: BulkOptions, ip?: string) {
@@ -88,10 +92,11 @@ export async function createBulkJob(orgId: string, userId: string | null, rows: 
       const f = await one(db, `SELECT 1 FROM folders WHERE id=$1 AND org_id=$2`, [opts.folderId, orgId]);
       if (!f) throw badRequest("Folder not found");
     }
+    await assertRefs(db, orgId, opts);
     const job = await one(
       db,
       `INSERT INTO bulk_jobs (org_id, created_by, kind, format, options, total) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-      [orgId, userId, opts.kind, opts.format, JSON.stringify({ defaultType: opts.defaultType, style, folderId: opts.folderId ?? null, size: opts.size ?? 1024 }), rows.length],
+      [orgId, userId, opts.kind, opts.format, JSON.stringify({ defaultType: opts.defaultType, style, folderId: opts.folderId ?? null, size: opts.size ?? 1024, campaignId: opts.campaignId ?? null, branchId: opts.branchId ?? null, clientId: opts.clientId ?? null, category: opts.category ?? null }), rows.length],
     );
     // Insert items in chunks to keep parameter counts bounded.
     for (let i = 0; i < rows.length; i += 500) {
@@ -139,7 +144,7 @@ export async function processBulkJob(jobId: string, orgId: string): Promise<void
   const job = await system((db) => one(db, `SELECT * FROM bulk_jobs WHERE id=$1 AND org_id=$2`, [jobId, orgId]));
   if (!job || job.status === "completed") return;
   await system((db) => db.query(`UPDATE bulk_jobs SET status='processing', started_at=coalesce(started_at, now()), error=NULL WHERE id=$1`, [jobId]));
-  const opts = job.options as { defaultType: QrType; style: unknown; folderId: string | null; size: number };
+  const opts = job.options as { defaultType: QrType; style: unknown; folderId: string | null; size: number; campaignId?: string | null; branchId?: string | null; clientId?: string | null; category?: string | null };
   const style = normalizeStyle(opts.style);
   const items = await system((db) => many(db, `SELECT * FROM bulk_job_items WHERE job_id=$1 ORDER BY row_index`, [jobId]));
   const files: { name: string; data: Buffer }[] = [];
@@ -157,7 +162,7 @@ export async function processBulkJob(jobId: string, orgId: string): Promise<void
         } else {
           const input = rowToInput(item.input, opts.defaultType, item.row_index);
           const qr = await tx({ orgId, userId: job.created_by }, (db) =>
-            createQr(db, orgId, { userId: job.created_by }, { ...input, kind: job.kind, style, folderId: opts.folderId }, { skipLimitCheck: true, bulkJobId: jobId }),
+            createQr(db, orgId, { userId: job.created_by }, { ...input, kind: job.kind, style, folderId: opts.folderId, campaignId: opts.campaignId ?? null, branchId: opts.branchId ?? null, clientId: opts.clientId ?? null, category: (input as any).category ?? opts.category ?? null }, { skipLimitCheck: true, bulkJobId: jobId }),
           );
           await system((db) => db.query(`UPDATE bulk_job_items SET qr_id=$2, error=NULL WHERE id=$1`, [item.id, qr.id]));
           qrRow = await system((db) => one(db, `SELECT * FROM qr_codes WHERE id=$1`, [qr.id]));
