@@ -32,7 +32,7 @@ Optional core settings:
 | Variable | Example |
 |---|---|
 | `SMTP_URL` | `smtps://user:pass@smtp.provider.com:465` (any SMTP provider: SES, Postmark, Mailgun, SendGrid, Gmail Workspace…) |
-| `EMAIL_FROM` | `QR Platform <no-reply@example.com>`. Its domain needs SPF/DKIM set up with your provider. |
+| `EMAIL_FROM` | `QR Nexus <no-reply@example.com>`. Its domain needs SPF/DKIM set up with your provider. |
 
 Without `SMTP_URL`:
 - **Development** prints emails to the worker log.
@@ -53,7 +53,7 @@ Without `SMTP_URL`:
 4. Copy that endpoint's signing secret (`whsec_…`) into **`STRIPE_WEBHOOK_SECRET`**.
 5. In Settings → Billing → Customer portal, activate the portal. It is used by "Manage billing".
 
-You don't need to create products or prices: Checkout uses each plan's price from the database (admins edit prices in Admin → Plans). To test, use `sk_test_…` keys and run `stripe listen --forward-to localhost:4000/api/v1/webhooks/stripe`.
+You don't need to create products or prices. Checkout creates a USD subscription, monthly or annual, from each plan's USD price in the database; admins edit prices in Admin → Plans & limits. Upgrades and promo codes are applied as a one-time coupon worked out by the server. Card renewals are automatic. If a renewal fails, `invoice.payment_failed` starts the grace period. To test, use `sk_test_…` keys and run `stripe listen --forward-to localhost:4000/api/v1/webhooks/stripe`.
 
 ## M-Pesa (Safaricom Daraja): STK push payments (KES)
 
@@ -74,11 +74,21 @@ The callback URL is `${API_PUBLIC_URL}/api/v1/webhooks/mpesa/${MPESA_CALLBACK_SE
 
 Callbacks are not trusted on their own: every callback is confirmed with Daraja's STK Query API and its amount is checked against the payment.
 
-A successful payment activates the plan for 30 days. If it isn't renewed, the workspace drops to Free after `SUBSCRIPTION_GRACE_DAYS` (default 3).
+**How M-Pesa billing works:**
+- A verified payment activates the plan for 30 days (monthly) or 365 days (annual). The browser or app reporting success never activates a plan.
+- Reminders go out at the days set in Admin → Settings → Billing (default 7, 3 and 1 days before expiry).
+- If the customer turned on auto-renew, the worker sends an STK push to their saved phone on the last day.
+- If the plan isn't renewed, the workspace drops to Free after the grace days set in Admin → Settings → Billing. When that setting is missing, `SUBSCRIPTION_GRACE_DAYS` applies (default 3).
+
+**Refunds:** reverse the transaction in the M-Pesa business portal first, then record it in Admin → Transactions → Refund with the M-Pesa transaction ID. Daraja's Reversal API needs separate Safaricom approval and is not wired in.
+
+**STK push wording:** the AccountReference is the payment reference and the TransactionDesc is "QRNexus <plan>".
+
+Plans, prices, VAT, promotions and grace days are configured in the admin screens; see [COMMERCIAL.md](COMMERCIAL.md).
 
 If neither Stripe nor M-Pesa is configured, the billing page says payments are not set up. Admins can still grant plans manually.
 
-## File storage (bulk ZIP exports)
+## File storage (bulk ZIP exports, logos, product images and PDF documents)
 
 | Variable | Notes |
 |---|---|
@@ -98,7 +108,10 @@ If neither Stripe nor M-Pesa is configured, the billing page says payments are n
 | `REDIS_URL` | unset | Shares rate-limit counters across API instances. Without it, the limits are per process. |
 | `RATE_LIMIT_MAX` | `300` | Requests per minute per IP. |
 | `AUTH_RATE_LIMIT_MAX` | `20` | Login, register and password reset, per minute per IP. |
-| `BULK_MAX_UPLOAD_BYTES` | 5 MB | |
+| `BULK_MAX_UPLOAD_BYTES` | 5 MB | CSV and Excel bulk uploads |
+| `UPLOAD_MAX_IMAGE_BYTES` | 5 MB | Logos and product images (PNG, JPEG, WebP; the file contents are checked, not only the extension) |
+| `UPLOAD_MAX_DOCUMENT_BYTES` | 15 MB | PDF documents for document and product codes |
+| `SUBSCRIPTION_GRACE_DAYS` | `3` | Fallback only; Admin → Settings → Billing wins |
 | `ACCESS_TOKEN_TTL_SECONDS` | `900` | |
 | `REFRESH_TOKEN_TTL_DAYS` | `30` | |
 | `LOG_LEVEL` | `info` | |
@@ -122,3 +135,7 @@ If neither Stripe nor M-Pesa is configured, the billing page says payments are n
 - [ ] Apple Developer Program and App Store Connect app record
 - [ ] Google Play Console account and app
 - [ ] Expo account (for EAS Build and Submit)
+- [ ] Real support and sales email addresses and phone number (Admin → Settings → Brand; the seeded ones are placeholders)
+- [ ] Legal review of the Privacy and Terms pages, the operator's legal name and address on them, and registration with Kenya's Office of the Data Protection Commissioner (ODPC)
+- [ ] VAT registration decision (Admin → Settings → Billing → VAT rate)
+- [ ] Final app name and bundle IDs: `apps/mobile/app.json` still uses `com.qrplatform.app`. Change it before the first store release, because it can't change afterwards.

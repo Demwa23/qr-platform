@@ -2,7 +2,13 @@
 
 ## Option A: Docker Compose on one server (recommended to start)
 
-This was verified here: the image builds, migrations run, the API serves the web app, and the worker processes jobs.
+This was verified here on 2026-12-19 with the QR Nexus release:
+- the image builds and migrations 001–004 apply to an empty database
+- `/health` is ok
+- the pre-rendered pricing page, robots.txt and the public site API are served
+- sign-up, creating a dynamic code and its redirect work
+- plan gating returns 402 and the annual quote is correct
+- the worker processes jobs
 
 1. **Server.** A Linux VM with Docker. 2 vCPU and 2 GB RAM is enough to start. Point a domain at it, for example `app.example.com`.
 2. **Configure.**
@@ -29,10 +35,11 @@ This was verified here: the image builds, migrations run, the API serves the web
    docker compose run --rm api node apps/api/dist/scripts/create-admin.js admin@example.com "Admin Name" 'a-strong-password'
    ```
    The command also promotes an existing user. Sign in at `https://app.example.com/admin`.
+   Then set your real details in Admin → Settings: brand contact email and phone, VAT rate and grace days. Confirm the plan prices in Admin → Plans & limits (see docs/COMMERCIAL.md).
 6. **Payments.** Register the webhooks described in docs/ENVIRONMENT.md.
 7. **Backups.** Back up the `pgdata` volume, or run `pg_dump`, plus the `storage` volume (bulk ZIPs). You can also set `STORAGE_DRIVER=s3`.
 
-Updating: `git pull && docker compose up -d --build`. New migrations apply automatically.
+Updating: `git pull && docker compose up -d --build`. New migrations apply automatically. Upgrading an existing installation to QR Nexus applies `004_commercial.sql`. That migration only adds tables and columns, moves Pro subscribers to Starter and seeds the new plans. Back up the database first as usual.
 
 Behind a TLS-inspecting corporate proxy, build with
 `docker build --build-arg HTTPS_PROXY=… --secret id=npm_ca,src=/path/to/ca.pem .`.
@@ -43,7 +50,7 @@ Behind a TLS-inspecting corporate proxy, build with
 - **API:** run the image with the default command and expose port 4000. Scale horizontally behind a load balancer, and set `REDIS_URL` so rate limits are shared.
 - **Worker:** the same image with `node apps/api/dist/worker.js`. You can run several, because jobs are claimed with `SKIP LOCKED`.
 - **Migrations:** `node apps/api/dist/scripts/migrate.js`, run as a release step with `MIGRATION_DATABASE_URL` (owner role) and `APP_DB_ROLE`.
-- **Web app on a CDN (optional):** build with `VITE_API_URL=https://api.example.com npm run build -w @qr/web`, host `apps/web/dist` with SPA fallback to `index.html`, and add the web origin to `CORS_ORIGINS`. The refresh cookie is `SameSite=Strict`, so the web app and the API must share a registrable domain (e.g. `app.example.com` and `api.example.com`).
+- **Web app on a CDN (optional):** build with `VITE_API_URL=https://api.example.com npm run build -w @qr/web`, host `apps/web/dist` with SPA fallback to `index.html` (serve `dist/<route>/index.html` first where it exists, so public pages keep their SEO tags), proxy `/robots.txt`, `/sitemap.xml` and `/r/*` to the API, and add the web origin to `CORS_ORIGINS`. The refresh cookie is `SameSite=Strict`, so the web app and the API must share a registrable domain (e.g. `app.example.com` and `api.example.com`).
 
 ### Database roles
 

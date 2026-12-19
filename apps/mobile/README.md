@@ -1,4 +1,4 @@
-# QR Platform mobile app (iOS and Android)
+# QR Nexus mobile app (iOS and Android)
 
 Expo (SDK 58) + Expo Router app that uses the same backend, typed API client and QR renderer (`@qr/shared`) as the web app.
 
