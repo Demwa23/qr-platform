@@ -40,8 +40,16 @@ describe("QR codes", () => {
     }
   });
 
-  it("exports SVG and PDF", async () => {
-    const u = await registerUser();
+  it("exports SVG and PDF on plans that include them, and only PNG on Free", async () => {
+    const free = await registerUser();
+    const fq = (await api(free, "POST", "/qr", { name: "F", type: "text", kind: "static", payload: { text: "hi" } })).json();
+    expect((await api(free, "GET", `/qr/${fq.id}/download?format=svg`)).statusCode).toBe(402);
+    expect((await api(free, "GET", `/qr/${fq.id}/download?format=pdf`)).statusCode).toBe(402);
+    const starter = await registerUser({ plan: "starter" });
+    const sq = (await api(starter, "POST", "/qr", { name: "S", type: "text", kind: "static", payload: { text: "hi" } })).json();
+    expect((await api(starter, "GET", `/qr/${sq.id}/download?format=pdf`)).statusCode).toBe(200);
+    expect((await api(starter, "GET", `/qr/${sq.id}/download?format=svg`)).statusCode).toBe(402);
+    const u = await registerUser({ plan: "business" });
     const qr = (await api(u, "POST", "/qr", { name: "Doc", type: "text", kind: "static", payload: { text: "hi" } })).json();
     const svg = await api(u, "GET", `/qr/${qr.id}/download?format=svg`);
     expect(svg.headers["content-type"]).toContain("image/svg+xml");
@@ -53,7 +61,12 @@ describe("QR codes", () => {
   });
 
   it("dynamic codes encode the short URL; changing the destination redirects to the new URL and is recorded in history", async () => {
-    const u = await registerUser();
+    const free = await registerUser();
+    const fq = (await api(free, "POST", "/qr", { name: "Menu", type: "url", kind: "dynamic", payload: { url: "https://one.example.com/" } })).json();
+    const denied = await api(free, "PATCH", `/qr/${fq.id}`, { payload: { url: "https://two.example.com/" } });
+    expect(denied.statusCode).toBe(402); // editable destinations start at Starter
+    expect((await api(free, "PATCH", `/qr/${fq.id}`, { name: "Renamed" })).statusCode).toBe(200);
+    const u = await registerUser({ plan: "starter" });
     const app = await getApp();
     const qr = (await api(u, "POST", "/qr", { name: "Menu", type: "url", kind: "dynamic", payload: { url: "https://one.example.com/" } })).json();
     expect(qr.shortCode).toMatch(/^[0-9A-Za-z]{7}$/);

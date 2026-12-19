@@ -1,6 +1,6 @@
 import type { AppNotification } from "@qr/shared";
 import { config } from "../config.js";
-import { many, one, type Db } from "../db.js";
+import { many, one, system, type Db } from "../db.js";
 import { queueEmail } from "./email.js";
 
 export function mapNotification(r: any): AppNotification {
@@ -10,8 +10,8 @@ export function mapNotification(r: any): AppNotification {
 type Audience = { userIds: string[] } | { roles: ("owner" | "admin" | "editor" | "viewer")[] };
 
 /**
- * In-app notification (and optionally an email) for org members. Must run in a bypass (system) transaction,
- * because it reads memberships and writes rows for other users.
+ * In-app notification (and optionally an email) for org members. It reads memberships and writes rows for other
+ * users, so it runs in a system transaction; called from an org-scoped transaction it uses a separate one.
  */
 export async function notify(
   db: Db,
@@ -19,6 +19,8 @@ export async function notify(
   audience: Audience,
   n: { type: string; title: string; body: string; link?: string; email?: boolean },
 ): Promise<void> {
+  const bypass = (await one(db, `SELECT app_bypass() AS b`))?.b;
+  if (!bypass) return system((sys) => notify(sys, orgId, audience, n));
   let users: { id: string; email: string }[];
   if ("userIds" in audience) {
     users = audience.userIds.length ? await many(db, `SELECT id, email FROM users WHERE id = ANY($1::uuid[]) AND disabled_at IS NULL`, [audience.userIds]) : [];

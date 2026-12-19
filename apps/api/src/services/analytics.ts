@@ -40,42 +40,52 @@ async function geo(meta: ScanMeta): Promise<{ country: string | null; region: st
   return { country: c, region: meta.headerRegion?.slice(0, 80) ?? null, city: meta.headerCity ? decodeURIComponent(meta.headerCity).slice(0, 80) : null };
 }
 
+/** Crawlers, link-preview fetchers and monitoring tools: counted separately, never in analytics or quotas. */
+const BOT_RE = /bot|crawl|spider|slurp|preview|facebookexternalhit|facebot|whatsapp|telegram|discord|slack|skype|linkedin|embedly|vkshare|pinterest|bingpreview|headless|lighthouse|pingdom|uptime|monitor|curl\/|wget\/|python-requests|python-urllib|go-http-client|okhttp|java\/|axios\/|node-fetch|httpclient|scrapy|semrush|ahrefs|mj12|dataprovider|petalbot|yandex|baidu/i;
+export const isBot = (ua: string | undefined) => !ua || ua.length < 12 || BOT_RE.test(ua);
+
 export function parseDevice(ua: string | undefined) {
   const p = new UAParser(ua ?? "").getResult();
   const t = p.device.type;
-  const isBot = /bot|crawler|spider|preview|facebookexternalhit|slurp/i.test(ua ?? "");
   return {
-    device_type: isBot ? "bot" : t === "mobile" ? "mobile" : t === "tablet" ? "tablet" : ua ? "desktop" : "unknown",
+    device_type: isBot(ua) ? "bot" : t === "mobile" ? "mobile" : t === "tablet" ? "tablet" : ua ? "desktop" : "unknown",
     os: p.os.name ?? "Unknown",
     browser: p.browser.name ?? "Unknown",
   };
 }
 
-/** Record a scan. Unique visitors are counted once per code per day using a salted, non-reversible hash. */
-export async function recordScan(qr: { id: string; org_id: string }, meta: ScanMeta): Promise<void> {
+export interface ScanTarget { id: string; org_id: string; campaign_id?: string | null; branch_id?: string | null; client_id?: string | null; product_id?: string | null }
+
+/**
+ * Record a scan. Unique visitors are counted once per code per day using a salted HMAC of IP + user agent: the raw
+ * IP address is never stored (Kenya Data Protection Act, data minimisation). Bots only increment a daily counter.
+ */
+export async function recordScan(qr: ScanTarget, meta: ScanMeta & { source?: string }): Promise<"bot" | "scan"> {
   const day = new Date().toISOString().slice(0, 10);
+  if (isBot(meta.userAgent)) {
+    await system((db) => db.query(`INSERT INTO scan_bot_hits (org_id, day, hits) VALUES ($1,$2,1) ON CONFLICT (org_id, day) DO UPDATE SET hits = scan_bot_hits.hits + 1`, [qr.org_id, day]));
+    return "bot";
+  }
   const visitor = crypto.createHmac("sha256", config.SCAN_HASH_SALT).update(`${meta.ip}|${meta.userAgent ?? ""}|${qr.id}|${day}`).digest("hex").slice(0, 32);
   const g = await geo(meta);
   const d = parseDevice(meta.userAgent);
-  let referer: string | null = null;
-  if (meta.referer) { try { referer = new URL(meta.referer).hostname; } catch { /* ignore */ } }
+  let refHost: string | null = null;
+  if (meta.referer) { try { refHost = new URL(meta.referer).hostname.toLowerCase().slice(0, 120); } catch { /* ignore */ } }
   const lang = meta.acceptLanguage?.split(",")[0]?.trim().slice(0, 16) ?? null;
+  const source = meta.source?.replace(/[^\w.-]/g, "").slice(0, 40) || (refHost ? "referral" : "qr");
   await system(async (db) => {
+    const vals = [qr.id, qr.org_id, visitor, g.country, g.region, g.city, d.device_type, d.os, d.browser, refHost, lang, qr.campaign_id ?? null, qr.branch_id ?? null, qr.client_id ?? null, qr.product_id ?? null, refHost, source];
+    const cols = `qr_id, org_id, visitor_hash, is_unique, country, region, city, device_type, os, browser, referer, language, campaign_id, branch_id, client_id, product_id, referrer_host, source`;
     const r = await db.query(
-      `INSERT INTO scan_events (qr_id, org_id, visitor_hash, is_unique, country, region, city, device_type, os, browser, referer, language)
-       VALUES ($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10,$11)
+      `INSERT INTO scan_events (${cols}) VALUES ($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
        ON CONFLICT (qr_id, visitor_hash) WHERE is_unique DO NOTHING RETURNING id`,
-      [qr.id, qr.org_id, visitor, g.country, g.region, g.city, d.device_type, d.os, d.browser, referer, lang],
+      vals,
     );
-    if (!r.rowCount) {
-      await db.query(
-        `INSERT INTO scan_events (qr_id, org_id, visitor_hash, is_unique, country, region, city, device_type, os, browser, referer, language)
-         VALUES ($1,$2,$3,false,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [qr.id, qr.org_id, visitor, g.country, g.region, g.city, d.device_type, d.os, d.browser, referer, lang],
-      );
-    }
-    await db.query(`UPDATE qr_codes SET scan_count = scan_count + 1 WHERE id=$1`, [qr.id]);
+    const unique = !!r.rowCount;
+    if (!unique) await db.query(`INSERT INTO scan_events (${cols}) VALUES ($1,$2,$3,false,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, vals);
+    await db.query(`UPDATE qr_codes SET scan_count = scan_count + 1, unique_scan_count = unique_scan_count + $2 WHERE id=$1`, [qr.id, unique ? 1 : 0]);
   });
+  return "scan";
 }
 
 export interface Range { from: Date; to: Date }

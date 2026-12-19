@@ -8,10 +8,25 @@ import { parse, idParam, emailSchema } from "../lib/validate.js";
 import { audit } from "../services/audit.js";
 import { createOrgForUser } from "../services/auth.js";
 import { queueEmail } from "../services/email.js";
-import { assertCanAddMember, getOrgPlan, getUsage } from "../services/plans.js";
+import { assertCanAddMember, assertFeature, getOrgPlan, getUsage } from "../services/plans.js";
+import { assertLogo, brandingSchema, mapBranding } from "../services/branding.js";
+import { notify } from "../services/notifications.js";
+import { API_SCOPES } from "@qr/shared";
 import { randomToken, sha256 } from "../security.js";
 
 const roleSchema = z.enum(["admin", "editor", "viewer"]);
+
+/** Branch / client ids given for a scoped member must exist in this org. */
+async function assertScopeIds(db: import("../db.js").Db, orgId: string, branches?: string[] | null, clients?: string[] | null) {
+  if (branches?.length) {
+    const n = await one(db, `SELECT count(*)::int AS n FROM branches WHERE org_id=$1 AND id = ANY($2)`, [orgId, branches]);
+    if (n.n !== new Set(branches).size) throw badRequest("Unknown branch in access list");
+  }
+  if (clients?.length) {
+    const n = await one(db, `SELECT count(*)::int AS n FROM clients WHERE org_id=$1 AND id = ANY($2)`, [orgId, clients]);
+    if (n.n !== new Set(clients).size) throw badRequest("Unknown client in access list");
+  }
+}
 
 export async function orgRoutes(app: FastifyInstance) {
   // ---------- organizations ----------
@@ -34,16 +49,45 @@ export async function orgRoutes(app: FastifyInstance) {
       const org = await one(db, `SELECT * FROM organizations WHERE id=$1`, [ctx.orgId]);
       const { plan, subscription } = await getOrgPlan(db, ctx.orgId);
       const usage = await getUsage(db, ctx.orgId);
-      return { id: org.id, name: org.name, slug: org.slug, role: ctx.role, createdAt: org.created_at, plan, subscription, usage };
+      return {
+        id: org.id, name: org.name, slug: org.slug, role: ctx.role, createdAt: org.created_at, plan, subscription, usage,
+        profile: { legalName: org.legal_name, email: org.email, phone: org.phone, website: org.website, address: org.address, country: org.country, taxPin: org.tax_pin, industry: org.industry },
+        branding: mapBranding(org.branding), onboarding: org.onboarding ?? {},
+        suspended: !!org.suspended_at, suspendedReason: org.suspended_reason ?? null,
+        scopeBranchIds: ctx.scopeBranchIds, scopeClientIds: ctx.scopeClientIds,
+      };
     });
   });
 
+  const optText = (max: number) => z.string().trim().max(max).nullable().optional();
   app.patch("/org", async (req) => {
     const ctx = await requireOrg(req, "org:update");
-    const { name } = parse(z.object({ name: z.string().trim().min(1).max(100) }), req.body);
+    const b = parse(z.object({
+      name: z.string().trim().min(1).max(100).optional(),
+      profile: z.object({
+        legalName: optText(160), email: z.email().max(200).nullable().optional().or(z.literal("").transform(() => null)), phone: optText(40),
+        website: z.url({ protocol: /^https?$/ }).max(300).nullable().optional().or(z.literal("").transform(() => null)), address: optText(300),
+        country: z.string().regex(/^[A-Z]{2}$/).optional(), taxPin: optText(40), industry: optText(80),
+      }).optional(),
+      branding: brandingSchema.optional(),
+      onboarding: z.record(z.string().max(40), z.boolean()).optional(),
+    }), req.body);
     return ctx.tx(async (db) => {
-      await db.query(`UPDATE organizations SET name=$2 WHERE id=$1`, [ctx.orgId, name]);
-      await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "org.renamed", targetType: "org", targetId: ctx.orgId, meta: { name }, ip: ctx.ip });
+      if (b.name) await db.query(`UPDATE organizations SET name=$2 WHERE id=$1`, [ctx.orgId, b.name]);
+      if (b.profile) {
+        const map: Record<string, string> = { legalName: "legal_name", email: "email", phone: "phone", website: "website", address: "address", country: "country", taxPin: "tax_pin", industry: "industry" };
+        const keys = Object.keys(b.profile).filter((k) => (b.profile as any)[k] !== undefined);
+        if (keys.length) await db.query(`UPDATE organizations SET ${keys.map((k, i) => `${map[k]}=$${i + 2}`).join(", ")} WHERE id=$1`, [ctx.orgId, ...keys.map((k) => (b.profile as any)[k])]);
+      }
+      if (b.branding) {
+        const { hidePoweredBy, ...custom } = b.branding;
+        if (Object.values(custom).some((v) => v !== undefined && v !== null && v !== "")) await assertFeature(db, ctx.orgId, "customBranding", "Custom branding");
+        if (hidePoweredBy) await assertFeature(db, ctx.orgId, "removeBranding", "Removing QR Nexus branding");
+        await assertLogo(db, ctx.orgId, b.branding.logoFileId);
+        await db.query(`UPDATE organizations SET branding = branding || $2::jsonb WHERE id=$1`, [ctx.orgId, JSON.stringify(b.branding)]);
+      }
+      if (b.onboarding) await db.query(`UPDATE organizations SET onboarding = onboarding || $2::jsonb WHERE id=$1`, [ctx.orgId, JSON.stringify(b.onboarding)]);
+      await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: b.name && Object.keys(b).length === 1 ? "org.renamed" : "org.updated", targetType: "org", targetId: ctx.orgId, meta: { fields: Object.keys(b), name: b.name }, ip: ctx.ip });
       return { ok: true };
     });
   });
@@ -67,8 +111,9 @@ export async function orgRoutes(app: FastifyInstance) {
   app.get("/members", async (req) => {
     const ctx = await requireOrg(req, "qr:read");
     return ctx.tx(async (db) => ({
-      items: (await many(db, `SELECT u.id, u.email, u.name, m.role, m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 ORDER BY m.created_at`, [ctx.orgId])).map((r) => ({
-        userId: r.id, email: r.email, name: r.name, role: r.role, joinedAt: r.created_at,
+      items: (await many(db, `SELECT u.id, u.email, u.name, m.role, m.created_at, m.scope_branch_ids, m.scope_client_ids, m.title FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 ORDER BY m.created_at`, [ctx.orgId])).map((r) => ({
+        userId: r.id, email: r.email, name: r.name, role: r.role, joinedAt: r.created_at, title: r.title ?? null,
+        scopeBranchIds: r.scope_branch_ids ?? null, scopeClientIds: r.scope_client_ids ?? null,
       })),
     }));
   });
@@ -76,17 +121,32 @@ export async function orgRoutes(app: FastifyInstance) {
   app.patch("/members/:userId", async (req) => {
     const ctx = await requireOrg(req, "team:manage");
     const { userId } = parse(z.object({ userId: z.uuid() }), req.params);
-    const { role } = parse(z.object({ role: z.enum(["owner", "admin", "editor", "viewer"]) }), req.body);
+    const body = parse(z.object({
+      role: z.enum(["owner", "admin", "editor", "viewer"]).optional(),
+      scopeBranchIds: z.array(z.uuid()).max(200).nullable().optional(), scopeClientIds: z.array(z.uuid()).max(200).nullable().optional(),
+      title: z.string().trim().max(80).nullable().optional(),
+    }), req.body);
     return ctx.tx(async (db) => {
       const target = await one(db, `SELECT role FROM memberships WHERE org_id=$1 AND user_id=$2`, [ctx.orgId, userId]);
       if (!target) throw notFound("Member");
+      if (body.scopeBranchIds !== undefined || body.scopeClientIds !== undefined || body.title !== undefined) {
+        const role = body.role ?? target.role;
+        if ((body.scopeBranchIds || body.scopeClientIds) && (role === "owner" || role === "admin")) throw badRequest("Owners and admins always see the whole workspace");
+        await assertScopeIds(db, ctx.orgId, body.scopeBranchIds, body.scopeClientIds);
+        if (body.scopeBranchIds !== undefined) await db.query(`UPDATE memberships SET scope_branch_ids=$3 WHERE org_id=$1 AND user_id=$2`, [ctx.orgId, userId, body.scopeBranchIds]);
+        if (body.scopeClientIds !== undefined) await db.query(`UPDATE memberships SET scope_client_ids=$3 WHERE org_id=$1 AND user_id=$2`, [ctx.orgId, userId, body.scopeClientIds]);
+        if (body.title !== undefined) await db.query(`UPDATE memberships SET title=$3 WHERE org_id=$1 AND user_id=$2`, [ctx.orgId, userId, body.title || null]);
+        await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "member.access_changed", targetType: "user", targetId: userId, meta: { branches: body.scopeBranchIds, clients: body.scopeClientIds }, ip: ctx.ip });
+      }
+      if (!body.role || body.role === target.role) return { ok: true };
+      const role = body.role;
       // Only owners may grant or remove ownership; admins cannot touch owners.
       if ((role === "owner" || target.role === "owner") && ctx.role !== "owner") throw forbidden("Only an owner can change ownership");
       if (target.role === "owner" && role !== "owner") {
         const owners = await one(db, `SELECT count(*)::int AS n FROM memberships WHERE org_id=$1 AND role='owner'`, [ctx.orgId]);
         if (owners.n <= 1) throw badRequest("A workspace must keep at least one owner");
       }
-      await db.query(`UPDATE memberships SET role=$3 WHERE org_id=$1 AND user_id=$2`, [ctx.orgId, userId, role]);
+      await db.query(`UPDATE memberships SET role=$3 ${role === "owner" || role === "admin" ? ", scope_branch_ids=NULL, scope_client_ids=NULL" : ""} WHERE org_id=$1 AND user_id=$2`, [ctx.orgId, userId, role]);
       await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "member.role_changed", targetType: "user", targetId: userId, meta: { from: target.role, to: role }, ip: ctx.ip });
       return { ok: true };
     });
@@ -115,28 +175,31 @@ export async function orgRoutes(app: FastifyInstance) {
   app.get("/invitations", async (req) => {
     const ctx = await requireOrg(req, "team:manage");
     return ctx.tx(async (db) => ({
-      items: await many(db, `SELECT id, email, role, expires_at AS "expiresAt", created_at AS "createdAt" FROM invitations WHERE org_id=$1 AND accepted_at IS NULL AND expires_at > now() ORDER BY created_at DESC`, [ctx.orgId]),
+      items: await many(db, `SELECT id, email, role, scope_branch_ids AS "scopeBranchIds", scope_client_ids AS "scopeClientIds", expires_at AS "expiresAt", created_at AS "createdAt" FROM invitations WHERE org_id=$1 AND accepted_at IS NULL AND expires_at > now() ORDER BY created_at DESC`, [ctx.orgId]),
     }));
   });
 
   app.post("/invitations", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
     const ctx = await requireOrg(req, "team:manage");
-    const body = parse(z.object({ email: emailSchema, role: roleSchema }), req.body);
+    const body = parse(z.object({ email: emailSchema, role: roleSchema, scopeBranchIds: z.array(z.uuid()).max(200).nullable().optional(), scopeClientIds: z.array(z.uuid()).max(200).nullable().optional() }), req.body);
     if (body.role === "admin" && ctx.role !== "owner") throw forbidden("Only owners can invite admins");
+    if (body.role === "admin" && (body.scopeBranchIds || body.scopeClientIds)) throw badRequest("Admins always see the whole workspace; invite a branch manager as an editor or viewer");
     const token = randomToken();
     const inv = await ctx.tx(async (db) => {
       await assertCanAddMember(db, ctx.orgId);
       const existing = await one(db, `SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1 AND u.email=$2`, [ctx.orgId, body.email]);
       if (existing) throw conflict("That person is already a member");
+      await assertScopeIds(db, ctx.orgId, body.scopeBranchIds, body.scopeClientIds);
       await db.query(`DELETE FROM invitations WHERE org_id=$1 AND email=$2 AND accepted_at IS NULL`, [ctx.orgId, body.email]);
       const org = await one(db, `SELECT name FROM organizations WHERE id=$1`, [ctx.orgId]);
       const row = await one(
         db,
-        `INSERT INTO invitations (org_id, email, role, token_hash, invited_by, expires_at) VALUES ($1,$2,$3,$4,$5, now() + interval '7 days') RETURNING id, email, role, expires_at AS "expiresAt"`,
-        [ctx.orgId, body.email, body.role, sha256(token), ctx.userId],
+        `INSERT INTO invitations (org_id, email, role, token_hash, invited_by, expires_at, scope_branch_ids, scope_client_ids) VALUES ($1,$2,$3,$4,$5, now() + interval '7 days', $6, $7)
+         RETURNING id, email, role, expires_at AS "expiresAt", scope_branch_ids AS "scopeBranchIds", scope_client_ids AS "scopeClientIds"`,
+        [ctx.orgId, body.email, body.role, sha256(token), ctx.userId, body.scopeBranchIds?.length ? body.scopeBranchIds : null, body.scopeClientIds?.length ? body.scopeClientIds : null],
       );
       await system((s) =>
-        queueEmail(s, body.email, "invite", `You're invited to ${org.name}`, `You've been invited to join the "${org.name}" workspace on QR Platform as ${body.role}. The invitation expires in 7 days.`, {
+        queueEmail(s, body.email, "invite", `You're invited to ${org.name}`, `You've been invited to join the "${org.name}" workspace on QR Nexus as ${body.role}. The invitation expires in 7 days.`, {
           label: "Accept invitation",
           url: `${config.APP_URL}/accept-invite?token=${encodeURIComponent(token)}`,
         }),
@@ -174,7 +237,7 @@ export async function orgRoutes(app: FastifyInstance) {
       if (!inv || inv.accepted_at || new Date(inv.expires_at) < new Date()) throw badRequest("This invitation is invalid or has expired");
       const user = await one(db, `SELECT email FROM users WHERE id=$1`, [u.userId]);
       if (user.email.toLowerCase() !== String(inv.email).toLowerCase()) throw forbidden(`This invitation was sent to ${inv.email}. Sign in with that email to accept it.`);
-      await db.query(`INSERT INTO memberships (org_id, user_id, role) VALUES ($1,$2,$3) ON CONFLICT (org_id, user_id) DO NOTHING`, [inv.org_id, u.userId, inv.role]);
+      await db.query(`INSERT INTO memberships (org_id, user_id, role, scope_branch_ids, scope_client_ids) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (org_id, user_id) DO NOTHING`, [inv.org_id, u.userId, inv.role, inv.scope_branch_ids, inv.scope_client_ids]);
       await db.query(`UPDATE invitations SET accepted_at=now() WHERE id=$1`, [inv.id]);
       await db.query(`UPDATE users SET email_verified_at = coalesce(email_verified_at, now()) WHERE id=$1`, [u.userId]);
       await audit(db, { orgId: inv.org_id, actorUserId: u.userId, action: "member.joined", targetType: "user", targetId: u.userId, ip: req.ip });
@@ -183,28 +246,69 @@ export async function orgRoutes(app: FastifyInstance) {
   });
 
   // ---------- API keys ----------
+  const keyCols = `id, name, prefix, role, scopes, rate_limit_per_minute AS "rateLimitPerMinute", expires_at AS "expiresAt", request_count::int AS "requestCount", last_used_at AS "lastUsedAt", created_at AS "createdAt"`;
   app.get("/api-keys", async (req) => {
     const ctx = await requireOrg(req, "apikeys:manage");
     return ctx.tx(async (db) => ({
-      items: await many(db, `SELECT id, name, prefix, role, last_used_at AS "lastUsedAt", created_at AS "createdAt" FROM api_keys WHERE org_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`, [ctx.orgId]),
+      items: await many(db, `SELECT ${keyCols} FROM api_keys WHERE org_id=$1 AND revoked_at IS NULL ORDER BY created_at DESC`, [ctx.orgId]),
     }));
   });
 
   app.post("/api-keys", async (req, reply) => {
     const ctx = await requireOrg(req, "apikeys:manage");
     if (ctx.apiKeyId) throw forbidden("API keys cannot create API keys");
-    const body = parse(z.object({ name: z.string().trim().min(1).max(60), role: z.enum(["editor", "viewer"]).default("editor") }), req.body);
+    const body = parse(z.object({
+      name: z.string().trim().min(1).max(60), role: z.enum(["editor", "viewer"]).default("editor"),
+      scopes: z.array(z.enum(API_SCOPES)).min(1).default([...API_SCOPES]),
+      rateLimitPerMinute: z.number().int().min(1).max(1000).default(120),
+      expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
+    }), req.body);
+    if (body.expiresAt && new Date(body.expiresAt) <= new Date()) throw badRequest("The expiry must be in the future");
     return ctx.tx(async (db) => {
       const { plan } = await getOrgPlan(db, ctx.orgId);
-      if (!plan.limits.apiAccess) throw forbidden(`API access is not included in the ${plan.name} plan. Upgrade to Business to create API keys.`);
+      if (!plan.limits.apiAccess) throw forbidden(`API access is not included in the ${plan.name} plan. Upgrade to Enterprise to create API keys.`);
+      const n = await one(db, `SELECT count(*)::int AS n FROM api_keys WHERE org_id=$1 AND revoked_at IS NULL`, [ctx.orgId]);
+      if (n.n >= 50) throw badRequest("Revoke unused keys first (limit 50 active keys)");
+      // Viewer keys can never write, whatever scopes were requested.
+      const scopes = body.role === "viewer" ? body.scopes.filter((s) => s.endsWith(":read")) : body.scopes;
+      if (!scopes.length) throw badRequest("A viewer key needs at least one read scope");
       const secret = `qrk_${randomToken(30)}`;
       const row = await one(
         db,
-        `INSERT INTO api_keys (org_id, name, prefix, key_hash, role, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, name, prefix, role, created_at AS "createdAt"`,
-        [ctx.orgId, body.name, secret.slice(0, 10), sha256(secret), body.role, ctx.userId],
+        `INSERT INTO api_keys (org_id, name, prefix, key_hash, role, created_by, scopes, rate_limit_per_minute, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${keyCols}`,
+        [ctx.orgId, body.name, secret.slice(0, 10), sha256(secret), body.role, ctx.userId, scopes, body.rateLimitPerMinute, body.expiresAt ?? null],
       );
-      await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "apikey.created", targetType: "api_key", targetId: row.id, ip: ctx.ip });
+      await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "apikey.created", targetType: "api_key", targetId: row.id, meta: { scopes }, ip: ctx.ip });
+      await notify(db, ctx.orgId, { roles: ["owner", "admin"] }, { type: "security.api_key", email: true, link: "/api-keys", title: "New API key created", body: `API key "${body.name}" (${row.prefix}…) was created with scopes: ${scopes.join(", ")}.` });
       return reply.code(201).send({ ...row, key: secret });
+    });
+  });
+
+  app.patch("/api-keys/:id", async (req) => {
+    const ctx = await requireOrg(req, "apikeys:manage");
+    if (ctx.apiKeyId) throw forbidden("API keys cannot manage API keys");
+    const { id } = parse(idParam, req.params);
+    const b = parse(z.object({ name: z.string().trim().min(1).max(60).optional(), scopes: z.array(z.enum(API_SCOPES)).min(1).optional(), rateLimitPerMinute: z.number().int().min(1).max(1000).optional() }), req.body);
+    return ctx.tx(async (db) => {
+      const k = await one(db, `SELECT role FROM api_keys WHERE id=$1 AND org_id=$2 AND revoked_at IS NULL`, [id, ctx.orgId]);
+      if (!k) throw notFound("API key");
+      const scopes = b.scopes && k.role === "viewer" ? b.scopes.filter((s) => s.endsWith(":read")) : b.scopes;
+      const row = await one(db, `UPDATE api_keys SET name=coalesce($3,name), scopes=coalesce($4,scopes), rate_limit_per_minute=coalesce($5,rate_limit_per_minute) WHERE id=$1 AND org_id=$2 RETURNING ${keyCols}`,
+        [id, ctx.orgId, b.name ?? null, scopes ?? null, b.rateLimitPerMinute ?? null]);
+      await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "apikey.updated", targetType: "api_key", targetId: id, meta: b, ip: ctx.ip });
+      return row;
+    });
+  });
+
+  /** Daily request counts for the last 30 days, per key, plus the monthly quota. */
+  app.get("/api-keys/usage", async (req) => {
+    const ctx = await requireOrg(req, "apikeys:manage");
+    return ctx.tx(async (db) => {
+      const { plan } = await getOrgPlan(db, ctx.orgId);
+      const days = await many(db, `SELECT to_char(day, 'YYYY-MM-DD') AS date, sum(requests)::int AS requests FROM api_usage WHERE org_id=$1 AND day >= current_date - 29 GROUP BY day ORDER BY day`, [ctx.orgId]);
+      const byKey = await many(db, `SELECT k.id, k.name, k.prefix, coalesce(sum(u.requests),0)::int AS requests FROM api_keys k LEFT JOIN api_usage u ON u.key_id=k.id AND u.day >= date_trunc('month', now())::date WHERE k.org_id=$1 GROUP BY k.id ORDER BY 4 DESC`, [ctx.orgId]);
+      const month = byKey.reduce((a, k) => a + k.requests, 0);
+      return { monthRequests: month, monthlyQuota: plan.limits.apiRequestsPerMonth, days, byKey };
     });
   });
 
@@ -221,7 +325,7 @@ export async function orgRoutes(app: FastifyInstance) {
 
   // ---------- org activity log ----------
   app.get("/audit-logs", async (req) => {
-    const ctx = await requireOrg(req, "team:manage");
+    const ctx = await requireOrg(req, "audit:read");
     const { page } = parse(z.object({ page: z.coerce.number().int().min(1).default(1) }), req.query);
     return ctx.tx(async (db) => ({
       items: await many(

@@ -41,7 +41,7 @@ describe("teams, invitations and API keys", () => {
     expect((await api(free, "POST", "/api-keys", { name: "ci" })).statusCode).toBe(403);
     const biz = await registerUser({ plan: "enterprise" });
     const key = (await api(biz, "POST", "/api-keys", { name: "ci", role: "editor" })).json();
-    expect(key.key).toMatch(/^qrk_/);
+    expect(key.key, JSON.stringify(key)).toMatch(/^qrk_/);
     const app = await getApp();
     const h = { authorization: `Bearer ${key.key}` };
     const created = await app.inject({ method: "POST", url: "/api/v1/qr", headers: h, payload: { name: "From API", type: "url", kind: "dynamic", payload: { url: "https://api.example.com" } } });

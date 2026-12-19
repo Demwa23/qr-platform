@@ -18,6 +18,8 @@ import { bulkRoutes } from "./routes/bulk.js";
 import { billingRoutes } from "./routes/billing.js";
 import { adminRoutes } from "./routes/admin.js";
 import { publicRoutes } from "./routes/public.js";
+import { productRoutes } from "./routes/products.js";
+import { structureRoutes } from "./routes/structure.js";
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -74,6 +76,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(bulkRoutes);
       await api.register(billingRoutes);
       await api.register(adminRoutes);
+      await api.register(productRoutes);
+      await api.register(structureRoutes);
     },
     { prefix: "/api/v1" },
   );

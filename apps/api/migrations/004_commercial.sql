@@ -165,7 +165,6 @@ ALTER TABLE qr_codes
   ADD COLUMN client_id uuid REFERENCES clients(id) ON DELETE SET NULL,
   ADD COLUMN product_id uuid REFERENCES products(id) ON DELETE SET NULL,
   ADD COLUMN category text,
-  ADD COLUMN suspended_at timestamptz,
   ADD COLUMN unique_scan_count bigint NOT NULL DEFAULT 0;
 CREATE INDEX qr_codes_campaign_idx ON qr_codes(campaign_id);
 CREATE INDEX qr_codes_branch_idx ON qr_codes(branch_id);

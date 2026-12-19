@@ -40,7 +40,7 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().optional(),
 
   SMTP_URL: z.string().optional(),
-  EMAIL_FROM: z.string().default("QR Platform <no-reply@localhost>"),
+  EMAIL_FROM: z.string().default("QR Nexus <no-reply@localhost>"),
 
   GEOIP_DB_PATH: z.string().optional(),
 
@@ -59,6 +59,8 @@ const schema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
   REDIS_URL: z.string().optional(),
   BULK_MAX_UPLOAD_BYTES: z.coerce.number().default(5 * 1024 * 1024),
+  UPLOAD_MAX_IMAGE_BYTES: z.coerce.number().default(5 * 1024 * 1024),
+  UPLOAD_MAX_DOCUMENT_BYTES: z.coerce.number().default(15 * 1024 * 1024),
   SUBSCRIPTION_GRACE_DAYS: z.coerce.number().default(3),
   LOG_LEVEL: z.string().default("info"),
 });

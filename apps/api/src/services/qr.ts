@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { encodeContent, normalizeStyle, parsePayload, QR_TYPES, type QrCode, type QrType } from "@qr/shared";
+import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, QR_TYPES, type QrCode, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { one, many, type Db } from "../db.js";
 import { badRequest, conflict, notFound, planLimit, forbidden } from "../errors.js";
 import { randomShortCode } from "../security.js";
 import { audit } from "./audit.js";
-import { assertCanCreateQr, getOrgPlan } from "./plans.js";
+import { assertCanCreateQr, assertFeature, getOrgPlan } from "./plans.js";
 
 export const shortUrl = (code: string) => `${config.SHORT_URL_BASE.replace(/\/$/, "")}/${code}`;
 
@@ -30,6 +30,13 @@ export function mapQr(r: any): QrCode {
     status: r.blocked_at ? "paused" : r.status,
     scanCount: r.scan_count,
     tags: r.tags ?? [],
+    uniqueScanCount: Number(r.unique_scan_count ?? 0),
+    campaignId: r.campaign_id ?? null,
+    branchId: r.branch_id ?? null,
+    clientId: r.client_id ?? null,
+    productId: r.product_id ?? null,
+    category: r.category ?? null,
+    createdBy: r.created_by ?? null,
     expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
     createdAt: new Date(r.created_at).toISOString(),
     updatedAt: new Date(r.updated_at).toISOString(),
@@ -46,6 +53,10 @@ export const createQrSchema = z.object({
   folderId: z.uuid().nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  campaignId: z.uuid().nullable().optional(),
+  branchId: z.uuid().nullable().optional(),
+  clientId: z.uuid().nullable().optional(),
+  category: z.string().trim().max(60).nullable().optional(),
 });
 export type CreateQrInput = z.infer<typeof createQrSchema>;
 
@@ -57,6 +68,10 @@ export const updateQrSchema = z.object({
   folderId: z.uuid().nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   expiresAt: z.iso.datetime({ offset: true }).nullable().optional(),
+  campaignId: z.uuid().nullable().optional(),
+  branchId: z.uuid().nullable().optional(),
+  clientId: z.uuid().nullable().optional(),
+  category: z.string().trim().max(60).nullable().optional(),
 });
 
 /** Reject destinations on the platform blocklist (phishing/malware domains managed by platform admins). */
@@ -64,6 +79,7 @@ export async function assertDestinationAllowed(db: Db, type: QrType, payload: an
   const urls: string[] = [];
   if (type === "url") urls.push(payload.url);
   if (type === "vcard" && payload.website) urls.push(payload.website);
+  if (type === "social") for (const l of payload.links ?? []) urls.push(l.url);
   for (const u of urls) {
     let host: string;
     try {
@@ -104,8 +120,33 @@ function validatePayload(type: QrType, payload: unknown) {
 
 async function assertFolder(db: Db, orgId: string, folderId: string | null | undefined) {
   if (!folderId) return;
+  await assertFeature(db, orgId, "folders", "Folders");
   const f = await one(db, `SELECT id FROM folders WHERE id=$1 AND org_id=$2`, [folderId, orgId]);
   if (!f) throw badRequest("Folder not found");
+}
+
+/** Campaign / branch / client references must belong to the org (RLS also hides ones outside a member's scope). */
+export async function assertRefs(db: Db, orgId: string, r: { campaignId?: string | null; branchId?: string | null; clientId?: string | null }) {
+  if (r.campaignId) {
+    await assertFeature(db, orgId, "campaigns", "Campaigns");
+    if (!(await one(db, `SELECT 1 FROM campaigns WHERE id=$1 AND org_id=$2`, [r.campaignId, orgId]))) throw badRequest("Campaign not found");
+  }
+  if (r.branchId && !(await one(db, `SELECT 1 FROM branches WHERE id=$1 AND org_id=$2`, [r.branchId, orgId]))) throw badRequest("Branch not found");
+  if (r.clientId && !(await one(db, `SELECT 1 FROM clients WHERE id=$1 AND org_id=$2`, [r.clientId, orgId]))) throw badRequest("Client not found");
+}
+
+/** Product and document codes point at records of the same org. Returns the product id to link. */
+async function assertContentRefs(db: Db, orgId: string, type: QrType, payload: any): Promise<string | null> {
+  if (type === "product") {
+    const p = await one(db, `SELECT id FROM products WHERE id=$1 AND org_id=$2 AND status <> 'archived'`, [payload.productId, orgId]);
+    if (!p) throw badRequest("Product not found");
+    return p.id;
+  }
+  if (type === "document") {
+    const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind='document'`, [payload.fileId, orgId]);
+    if (!f) throw badRequest("Upload the document first");
+  }
+  return null;
 }
 
 async function uniqueShortCode(db: Db): Promise<string> {
@@ -124,10 +165,13 @@ export async function createQr(
   input: CreateQrInput,
   opts: { skipLimitCheck?: boolean; bulkJobId?: string } = {},
 ): Promise<QrCode> {
+  if (input.kind === "static" && DYNAMIC_ONLY_TYPES.includes(input.type)) throw badRequest("This type opens a hosted page, so it must be a dynamic QR code");
   const payload = validatePayload(input.type, input.payload);
   const style = await validateStyle(db, orgId, input.style);
   await assertDestinationAllowed(db, input.type, payload);
   await assertFolder(db, orgId, input.folderId);
+  await assertRefs(db, orgId, input);
+  const productId = await assertContentRefs(db, orgId, input.type, payload);
   if (!opts.skipLimitCheck) await assertCanCreateQr(db, orgId, input.kind);
   // Static codes must fit in a QR image; check now rather than at download time.
   if (input.kind === "static") {
@@ -141,10 +185,12 @@ export async function createQr(
   const shortCode = input.kind === "dynamic" ? await uniqueShortCode(db) : null;
   const row = await one(
     db,
-    `INSERT INTO qr_codes (org_id, folder_id, name, type, kind, short_code, payload, style, tags, expires_at, created_by, bulk_job_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-    [orgId, input.folderId ?? null, input.name, input.type, input.kind, shortCode, JSON.stringify(payload), JSON.stringify(style), input.tags ?? [], input.expiresAt ?? null, actor.userId, opts.bulkJobId ?? null],
+    `INSERT INTO qr_codes (org_id, folder_id, name, type, kind, short_code, payload, style, tags, expires_at, created_by, bulk_job_id, campaign_id, branch_id, client_id, product_id, category)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+    [orgId, input.folderId ?? null, input.name, input.type, input.kind, shortCode, JSON.stringify(payload), JSON.stringify(style), input.tags ?? [], input.expiresAt ?? null, actor.userId, opts.bulkJobId ?? null,
+     input.campaignId ?? null, input.branchId ?? null, input.clientId ?? null, productId, input.category || null],
   );
+  if (productId) await db.query(`UPDATE products SET qr_id=$2 WHERE id=$1 AND qr_id IS NULL`, [productId, row.id]);
   if (input.kind === "dynamic") {
     await db.query(`INSERT INTO qr_destination_history (qr_id, org_id, old_payload, new_payload, changed_by) VALUES ($1,$2,NULL,$3,$4)`, [row.id, orgId, JSON.stringify(payload), actor.userId]);
   }
@@ -169,7 +215,10 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
   if (input.name !== undefined) set("name", input.name);
   if (input.payload !== undefined) {
     newPayload = validatePayload(cur.type, input.payload);
+    if (cur.kind === "dynamic" && JSON.stringify(newPayload) !== JSON.stringify(cur.payload)) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
     await assertDestinationAllowed(db, cur.type, newPayload);
+    const pid = await assertContentRefs(db, orgId, cur.type, newPayload);
+    if (pid) set("product_id", pid);
     if (cur.kind === "static") {
       const { createMatrix, effectiveErrorCorrection } = await import("@qr/shared");
       try { createMatrix(encodeContent(cur.type, newPayload), effectiveErrorCorrection(normalizeStyle(input.style ?? cur.style))); } catch (e: any) { throw badRequest(e.message); }
@@ -184,6 +233,11 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
   if (input.folderId !== undefined) { await assertFolder(db, orgId, input.folderId); set("folder_id", input.folderId); }
   if (input.tags !== undefined) set("tags", input.tags);
   if (input.expiresAt !== undefined) set("expires_at", input.expiresAt);
+  await assertRefs(db, orgId, input);
+  if (input.campaignId !== undefined) set("campaign_id", input.campaignId);
+  if (input.branchId !== undefined) set("branch_id", input.branchId);
+  if (input.clientId !== undefined) set("client_id", input.clientId);
+  if (input.category !== undefined) set("category", input.category || null);
   if (!sets.length) return mapQr(cur);
   const row = await one(db, `UPDATE qr_codes SET ${sets.join(", ")} WHERE id=$1 AND org_id=$2 RETURNING *`, [id, orgId, ...vals]);
   const payloadChanged = newPayload && JSON.stringify(newPayload) !== JSON.stringify(cur.payload);
@@ -211,6 +265,13 @@ export const listQuerySchema = z.object({
   status: z.enum(["active", "paused", "archived"]).optional(),
   folderId: z.uuid().optional(),
   tag: z.string().max(40).optional(),
+  campaignId: z.uuid().optional(),
+  branchId: z.uuid().optional(),
+  clientId: z.uuid().optional(),
+  productId: z.uuid().optional(),
+  category: z.string().max(60).optional(),
+  expiry: z.enum(["expired", "expiring", "none"]).optional(),
+  blocked: z.enum(["1", "true"]).optional(),
   sort: z.enum(["created_desc", "created_asc", "name_asc", "scans_desc", "updated_desc"]).default("created_desc"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -239,6 +300,15 @@ export async function listQr(db: Db, orgId: string, q: z.infer<typeof listQueryS
   else where.push("status <> 'archived'");
   if (q.folderId) add("folder_id = ?", q.folderId);
   if (q.tag) add("? = ANY(tags)", q.tag);
+  if (q.campaignId) add("campaign_id = ?", q.campaignId);
+  if (q.branchId) add("branch_id = ?", q.branchId);
+  if (q.clientId) add("client_id = ?", q.clientId);
+  if (q.productId) add("product_id = ?", q.productId);
+  if (q.category) add("category = ?", q.category);
+  if (q.expiry === "expired") where.push("expires_at IS NOT NULL AND expires_at < now()");
+  if (q.expiry === "expiring") where.push("expires_at >= now() AND expires_at < now() + interval '14 days'");
+  if (q.expiry === "none") where.push("expires_at IS NULL");
+  if (q.blocked) where.push("blocked_at IS NOT NULL");
   const w = where.join(" AND ");
   const total = (await one(db, `SELECT count(*)::int AS n FROM qr_codes WHERE ${w}`, vals))!.n;
   const rows = await many(db, `SELECT * FROM qr_codes WHERE ${w} ORDER BY ${SORTS[q.sort]}, id LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`, vals);

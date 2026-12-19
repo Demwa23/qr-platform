@@ -145,7 +145,9 @@ export interface QrCode {
   clientId?: string | null;
   productId?: string | null;
   category?: string | null;
-  suspended?: boolean;
+  createdBy?: string | null;
+  blocked?: boolean;
+  blockedReason?: string | null;
 }
 
 export interface Folder { id: string; name: string; qrCount: number; createdAt: string }
