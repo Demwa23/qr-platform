@@ -1,0 +1,154 @@
+import crypto from "node:crypto";
+import UAParser from "ua-parser-js";
+import type { ScanSummary } from "@qr/shared";
+import { config } from "../config.js";
+import { one, many, system, type Db } from "../db.js";
+
+// ---------- geo (optional MaxMind GeoLite2 City database; falls back to CDN headers) ----------
+let geoReader: any = null;
+let geoInit: Promise<void> | null = null;
+async function initGeo() {
+  if (!config.GEOIP_DB_PATH) return;
+  try {
+    const maxmind = await import("maxmind");
+    geoReader = await maxmind.open(config.GEOIP_DB_PATH);
+  } catch (e) {
+    console.warn("GeoIP database could not be opened:", (e as Error).message);
+  }
+}
+
+export interface ScanMeta {
+  ip: string;
+  userAgent?: string;
+  referer?: string;
+  acceptLanguage?: string;
+  headerCountry?: string;
+  headerCity?: string;
+  headerRegion?: string;
+}
+
+async function geo(meta: ScanMeta): Promise<{ country: string | null; region: string | null; city: string | null }> {
+  geoInit ??= initGeo();
+  await geoInit;
+  if (geoReader) {
+    try {
+      const g = geoReader.get(meta.ip);
+      if (g) return { country: g.country?.iso_code ?? null, region: g.subdivisions?.[0]?.names?.en ?? null, city: g.city?.names?.en ?? null };
+    } catch { /* ignore */ }
+  }
+  const c = meta.headerCountry && /^[A-Z]{2}$/i.test(meta.headerCountry) && meta.headerCountry !== "XX" ? meta.headerCountry.toUpperCase() : null;
+  return { country: c, region: meta.headerRegion?.slice(0, 80) ?? null, city: meta.headerCity ? decodeURIComponent(meta.headerCity).slice(0, 80) : null };
+}
+
+export function parseDevice(ua: string | undefined) {
+  const p = new UAParser(ua ?? "").getResult();
+  const t = p.device.type;
+  const isBot = /bot|crawler|spider|preview|facebookexternalhit|slurp/i.test(ua ?? "");
+  return {
+    device_type: isBot ? "bot" : t === "mobile" ? "mobile" : t === "tablet" ? "tablet" : ua ? "desktop" : "unknown",
+    os: p.os.name ?? "Unknown",
+    browser: p.browser.name ?? "Unknown",
+  };
+}
+
+/** Record a scan. Unique visitors are counted once per code per day using a salted, non-reversible hash. */
+export async function recordScan(qr: { id: string; org_id: string }, meta: ScanMeta): Promise<void> {
+  const day = new Date().toISOString().slice(0, 10);
+  const visitor = crypto.createHmac("sha256", config.SCAN_HASH_SALT).update(`${meta.ip}|${meta.userAgent ?? ""}|${qr.id}|${day}`).digest("hex").slice(0, 32);
+  const g = await geo(meta);
+  const d = parseDevice(meta.userAgent);
+  let referer: string | null = null;
+  if (meta.referer) { try { referer = new URL(meta.referer).hostname; } catch { /* ignore */ } }
+  const lang = meta.acceptLanguage?.split(",")[0]?.trim().slice(0, 16) ?? null;
+  await system(async (db) => {
+    const r = await db.query(
+      `INSERT INTO scan_events (qr_id, org_id, visitor_hash, is_unique, country, region, city, device_type, os, browser, referer, language)
+       VALUES ($1,$2,$3,true,$4,$5,$6,$7,$8,$9,$10,$11)
+       ON CONFLICT (qr_id, visitor_hash) WHERE is_unique DO NOTHING RETURNING id`,
+      [qr.id, qr.org_id, visitor, g.country, g.region, g.city, d.device_type, d.os, d.browser, referer, lang],
+    );
+    if (!r.rowCount) {
+      await db.query(
+        `INSERT INTO scan_events (qr_id, org_id, visitor_hash, is_unique, country, region, city, device_type, os, browser, referer, language)
+         VALUES ($1,$2,$3,false,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [qr.id, qr.org_id, visitor, g.country, g.region, g.city, d.device_type, d.os, d.browser, referer, lang],
+      );
+    }
+    await db.query(`UPDATE qr_codes SET scan_count = scan_count + 1 WHERE id=$1`, [qr.id]);
+  });
+}
+
+export interface Range { from: Date; to: Date }
+
+export function parseRange(q: { from?: string; to?: string; days?: string | number }): Range {
+  const to = q.to ? new Date(q.to) : new Date();
+  const days = Math.min(Math.max(Number(q.days ?? 30) || 30, 1), 730);
+  const from = q.from ? new Date(q.from) : new Date(to.getTime() - days * 86400_000);
+  if (isNaN(from.getTime()) || isNaN(to.getTime()) || from > to) return { from: new Date(Date.now() - 30 * 86400_000), to: new Date() };
+  return { from, to };
+}
+
+/** Aggregate scans for an org (and optionally a single code). RLS also restricts rows to the org. */
+export async function summary(db: Db, orgId: string, range: Range, qrId?: string, tz = "UTC"): Promise<ScanSummary> {
+  const params: unknown[] = [orgId, range.from, range.to];
+  let filter = "org_id = $1 AND scanned_at >= $2 AND scanned_at <= $3";
+  if (qrId) { params.push(qrId); filter += ` AND qr_id = $${params.length}`; }
+  const safeTz = /^[A-Za-z_]+(\/[A-Za-z_+-]+)*$|^UTC$/.test(tz) ? tz : "UTC";
+  const base = [...params];
+  params.push(safeTz);
+  const tzP = `$${params.length}`;
+  const totals = await one(db, `SELECT count(*)::int AS total, count(*) FILTER (WHERE is_unique)::int AS uniq FROM scan_events WHERE ${filter}`, base);
+  const series = await many(
+    db,
+    `WITH days AS (
+       SELECT generate_series(date_trunc('day', $2::timestamptz AT TIME ZONE ${tzP}), date_trunc('day', $3::timestamptz AT TIME ZONE ${tzP}), interval '1 day') AS d)
+     SELECT to_char(days.d, 'YYYY-MM-DD') AS date,
+            count(s.id)::int AS scans, count(s.id) FILTER (WHERE s.is_unique)::int AS uniq
+     FROM days LEFT JOIN scan_events s ON date_trunc('day', s.scanned_at AT TIME ZONE ${tzP}) = days.d AND ${filter.replace(/(org_id|scanned_at|qr_id)/g, "s.$1")}
+     GROUP BY days.d ORDER BY days.d`,
+    params,
+  );
+  const breakdown = (col: string) =>
+    many(db, `SELECT coalesce(${col}, 'Unknown') AS key, count(*)::int AS count FROM scan_events WHERE ${filter} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`, base);
+  const [byCountry, byDevice, byOs, byBrowser, byCity] = await Promise.all([
+    breakdown("country"), breakdown("device_type"), breakdown("os"), breakdown("browser"), breakdown("city"),
+  ]);
+  const result: ScanSummary = {
+    total: totals.total,
+    unique: totals.uniq,
+    series: series.map((s) => ({ date: s.date, scans: s.scans, unique: s.uniq })),
+    byCountry, byDevice, byOs, byBrowser, byCity,
+  };
+  if (!qrId) {
+    result.topCodes = await many(
+      db,
+      `SELECT q.id, q.name, count(*)::int AS scans FROM scan_events s JOIN qr_codes q ON q.id = s.qr_id
+       WHERE s.org_id = $1 AND s.scanned_at >= $2 AND s.scanned_at <= $3 GROUP BY q.id, q.name ORDER BY 3 DESC LIMIT 10`,
+      params.slice(0, 3),
+    );
+  }
+  return result;
+}
+
+const csvCell = (v: unknown) => {
+  let s = v == null ? "" : v instanceof Date ? v.toISOString() : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // neutralise spreadsheet formula injection
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+export const toCsv = (header: string[], rows: unknown[][]) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+
+export async function scansCsv(db: Db, orgId: string, range: Range, qrId?: string): Promise<string> {
+  const params: unknown[] = [orgId, range.from, range.to];
+  let filter = "s.org_id = $1 AND s.scanned_at >= $2 AND s.scanned_at <= $3";
+  if (qrId) { params.push(qrId); filter += " AND s.qr_id = $4"; }
+  const rows = await many(
+    db,
+    `SELECT s.scanned_at, q.name, q.short_code, s.is_unique, s.country, s.region, s.city, s.device_type, s.os, s.browser, s.referer, s.language
+     FROM scan_events s JOIN qr_codes q ON q.id = s.qr_id WHERE ${filter} ORDER BY s.scanned_at DESC LIMIT 100000`,
+    params,
+  );
+  return toCsv(
+    ["scanned_at", "qr_name", "short_code", "unique", "country", "region", "city", "device", "os", "browser", "referer", "language"],
+    rows.map((r) => [r.scanned_at, r.name, r.short_code, r.is_unique, r.country, r.region, r.city, r.device_type, r.os, r.browser, r.referer, r.language]),
+  );
+}
