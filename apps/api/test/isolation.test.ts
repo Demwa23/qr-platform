@@ -44,11 +44,40 @@ describe("organization isolation and permissions", () => {
     expect(upd.rowCount).toBe(0);
   });
 
+  it("database RLS: every commercial table is isolated per organization and internal tables are closed", async () => {
+    const a = await registerUser({ plan: "enterprise" });
+    const b = await registerUser({ plan: "enterprise" });
+    for (const u of [a, b]) {
+      await api(u, "POST", "/branches", { name: "Main" });
+      await api(u, "POST", "/clients", { name: "Client" });
+      await api(u, "POST", "/campaigns", { name: "Camp" });
+      await api(u, "POST", "/products", { name: "Prod" });
+    }
+    const tables = ["branches", "clients", "campaigns", "products", "invoices", "refunds", "api_usage", "scan_bot_hits", "product_media", "payments"];
+    for (const t of tables) {
+      const rows = await tx({ orgId: a.orgId, userId: a.id }, async (db) => (await db.query(`SELECT org_id FROM ${t}`)).rows);
+      expect(rows.every((r) => r.org_id === a.orgId), t).toBe(true);
+    }
+    await expect(tx({ orgId: a.orgId, userId: a.id }, (db) => db.query(`INSERT INTO products (org_id, name) VALUES ($1, 'x')`, [b.orgId]))).rejects.toThrow(/row-level security/);
+    for (const t of ["promotions", "abuse_reports", "support_tickets", "support_messages", "system_settings", "sales_leads", "notification_marks"]) {
+      const n = await tx({ orgId: a.orgId, userId: a.id }, async (db) => (await db.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n);
+      expect(n, t).toBe(0);
+    }
+    // scoped context: a branch-limited member sees no rows of other branches even with direct SQL
+    const branch = (await api(a, "GET", "/branches")).json().items[0];
+    await api(a, "POST", "/qr", { name: "in", type: "text", kind: "static", payload: { text: "in" }, branchId: branch.id });
+    await api(a, "POST", "/qr", { name: "out", type: "text", kind: "static", payload: { text: "out" } });
+    const scoped = await tx({ orgId: a.orgId, userId: a.id, scopeBranches: [branch.id], scopeClients: null }, async (db) => (await db.query(`SELECT name FROM qr_codes`)).rows);
+    expect(scoped.map((r) => r.name)).toEqual(["in"]);
+    const none = await tx({ orgId: a.orgId, userId: a.id, scopeBranches: [], scopeClients: null }, async (db) => (await db.query(`SELECT count(*)::int AS n FROM qr_codes`)).rows[0].n);
+    expect(none).toBe(0);
+  });
+
   it("database RLS: with no context set, the app role sees nothing", async () => {
     await registerUser();
     const c = await pool.connect();
     try {
-      for (const t of ["qr_codes", "users", "organizations", "payments", "scan_events", "auth_tokens", "jobs"]) {
+      for (const t of ["qr_codes", "users", "organizations", "payments", "scan_events", "auth_tokens", "jobs", "products", "campaigns", "branches", "clients", "invoices", "notifications", "promotions", "support_tickets", "abuse_reports"]) {
         const r = await c.query(`SELECT count(*)::int AS n FROM ${t}`);
         expect(r.rows[0].n, t).toBe(0);
       }

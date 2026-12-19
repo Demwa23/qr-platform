@@ -111,10 +111,19 @@ async function validTimeZone(db: Db, tz: string): Promise<string> {
   return ok ? tz : "UTC";
 }
 
-export async function summary(db: Db, orgId: string, range: Range, qrId?: string, tz = "UTC"): Promise<ScanSummary> {
+export interface SummaryFilter { qrId?: string; campaignId?: string; branchId?: string; clientId?: string; productId?: string }
+
+/**
+ * Aggregate scans for an org (optionally one code, campaign, branch, client or product). RLS also restricts rows to
+ * the org and to a scoped member's branches/clients. `advanced` adds the breakdowns that Business plans include.
+ */
+export async function summary(db: Db, orgId: string, range: Range, filterIn?: string | SummaryFilter, tz = "UTC", opts: { advanced?: boolean } = { advanced: true }): Promise<ScanSummary> {
+  const f: SummaryFilter = typeof filterIn === "string" ? { qrId: filterIn } : filterIn ?? {};
   const params: unknown[] = [orgId, range.from, range.to];
   let filter = "org_id = $1 AND scanned_at >= $2 AND scanned_at <= $3";
-  if (qrId) { params.push(qrId); filter += ` AND qr_id = $${params.length}`; }
+  for (const [k, col] of [["qrId", "qr_id"], ["campaignId", "campaign_id"], ["branchId", "branch_id"], ["clientId", "client_id"], ["productId", "product_id"]] as const) {
+    if (f[k]) { params.push(f[k]); filter += ` AND ${col} = $${params.length}`; }
+  }
   const safeTz = await validTimeZone(db, tz);
   const base = [...params];
   params.push(safeTz);
@@ -126,33 +135,66 @@ export async function summary(db: Db, orgId: string, range: Range, qrId?: string
        SELECT generate_series(date_trunc('day', $2::timestamptz AT TIME ZONE ${tzP}), date_trunc('day', $3::timestamptz AT TIME ZONE ${tzP}), interval '1 day') AS d)
      SELECT to_char(days.d, 'YYYY-MM-DD') AS date,
             count(s.id)::int AS scans, count(s.id) FILTER (WHERE s.is_unique)::int AS uniq
-     FROM days LEFT JOIN scan_events s ON date_trunc('day', s.scanned_at AT TIME ZONE ${tzP}) = days.d AND ${filter.replace(/(org_id|scanned_at|qr_id)/g, "s.$1")}
+     FROM days LEFT JOIN scan_events s ON date_trunc('day', s.scanned_at AT TIME ZONE ${tzP}) = days.d AND ${filter.replace(/\b(org_id|scanned_at|qr_id|campaign_id|branch_id|client_id|product_id)\b/g, "s.$1")}
      GROUP BY days.d ORDER BY days.d`,
     params,
   );
-  const breakdown = (col: string) =>
-    many(db, `SELECT coalesce(${col}, 'Unknown') AS key, count(*)::int AS count FROM scan_events WHERE ${filter} GROUP BY 1 ORDER BY 2 DESC LIMIT 10`, base);
+  const breakdown = (col: string, limit = 10) =>
+    many(db, `SELECT coalesce(${col}, 'Unknown') AS key, count(*)::int AS count FROM scan_events WHERE ${filter} GROUP BY 1 ORDER BY 2 DESC LIMIT ${limit}`, base);
   // Sequential: these share one transaction connection.
-  const byCountry = await breakdown("country");
   const byDevice = await breakdown("device_type");
-  const byOs = await breakdown("os");
-  const byBrowser = await breakdown("browser");
-  const byCity = await breakdown("city");
   const result: ScanSummary = {
     total: totals.total,
     unique: totals.uniq,
     series: series.map((s) => ({ date: s.date, scans: s.scans, unique: s.uniq })),
-    byCountry, byDevice, byOs, byBrowser, byCity,
+    byCountry: [], byDevice, byOs: [], byBrowser: [], byCity: [],
   };
-  if (!qrId) {
+  if (opts.advanced) {
+    result.byCountry = await breakdown("country");
+    result.byRegion = await breakdown("region");
+    result.byCity = await breakdown("city");
+    result.byOs = await breakdown("os");
+    result.byBrowser = await breakdown("browser");
+    result.byReferrer = await breakdown("coalesce(referrer_host, 'Direct scan')");
+    const hours = await many(db, `SELECT extract(hour FROM scanned_at AT TIME ZONE ${tzP})::int AS h, count(*)::int AS n FROM scan_events WHERE ${filter} GROUP BY 1`, params);
+    result.byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, scans: hours.find((x) => x.h === h)?.n ?? 0 }));
+    const wd = await many(db, `SELECT extract(isodow FROM scanned_at AT TIME ZONE ${tzP})::int AS d, count(*)::int AS n FROM scan_events WHERE ${filter} GROUP BY 1`, params);
+    result.byWeekday = Array.from({ length: 7 }, (_, i) => ({ day: i + 1, scans: wd.find((x) => x.d === i + 1)?.n ?? 0 }));
+    if (!f.qrId) {
+      const bots = await one(db, `SELECT coalesce(sum(hits),0)::int AS n FROM scan_bot_hits WHERE org_id=$1 AND day BETWEEN $2::date AND $3::date`, [orgId, range.from, range.to]);
+      result.botHits = bots.n;
+    }
+  } else result.locked = true;
+  if (!f.qrId) {
     result.topCodes = await many(
       db,
       `SELECT q.id, q.name, count(*)::int AS scans FROM scan_events s JOIN qr_codes q ON q.id = s.qr_id
-       WHERE s.org_id = $1 AND s.scanned_at >= $2 AND s.scanned_at <= $3 GROUP BY q.id, q.name ORDER BY 3 DESC LIMIT 10`,
-      params.slice(0, 3),
+       WHERE ${filter.replace(/\b(org_id|scanned_at|campaign_id|branch_id|client_id|product_id)\b/g, "s.$1")} GROUP BY q.id, q.name ORDER BY 3 DESC LIMIT 10`,
+      base,
     );
   }
   return result;
+}
+
+/** Scans grouped by branch, campaign, product or client (for org-wide performance reports). */
+export async function performance(db: Db, orgId: string, range: Range, by: "branch" | "campaign" | "product" | "client") {
+  const t = { branch: ["branches", "branch_id"], campaign: ["campaigns", "campaign_id"], product: ["products", "product_id"], client: ["clients", "client_id"] }[by];
+  return many(
+    db,
+    `SELECT x.id, x.name,
+       (SELECT count(*)::int FROM qr_codes q WHERE q.${t[1]} = x.id AND q.status <> 'archived') AS codes,
+       count(s.id)::int AS scans, count(s.id) FILTER (WHERE s.is_unique)::int AS unique
+     FROM ${t[0]} x LEFT JOIN scan_events s ON s.${t[1]} = x.id AND s.scanned_at BETWEEN $2 AND $3
+     WHERE x.org_id = $1 GROUP BY x.id, x.name ORDER BY 4 DESC, x.name LIMIT 200`,
+    [orgId, range.from, range.to],
+  );
+}
+
+/** Clamp a requested range to the plan's analytics history. */
+export function clampRange(range: Range, retentionDays: number): Range {
+  if (retentionDays < 0) return range;
+  const min = new Date(Date.now() - retentionDays * 86400_000);
+  return { from: range.from < min ? min : range.from, to: range.to };
 }
 
 const csvCell = (v: unknown) => {

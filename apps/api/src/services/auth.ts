@@ -6,6 +6,7 @@ import { badRequest, conflict, unauthorized } from "../errors.js";
 import { DUMMY_HASH, hashPassword, passwordProblems, randomToken, sha256, signAccessToken, verifyPassword } from "../security.js";
 import { audit } from "./audit.js";
 import { queueEmail } from "./email.js";
+import { notify } from "./notifications.js";
 
 export function mapUser(r: any): User {
   return {
@@ -79,6 +80,10 @@ export async function login(email: string, password: string, meta: { ua?: string
   if (user.disabled_at) throw unauthorized("This account has been disabled. Contact support.");
   return system(async (db) => {
     await db.query(`UPDATE users SET last_login_at = now() WHERE id=$1`, [user.id]);
+    // Security notice when signing in from a browser/app not used in the last 90 days.
+    const prior = await one(db, `SELECT count(*)::int AS n, count(*) FILTER (WHERE user_agent IS NOT DISTINCT FROM $2)::int AS same FROM sessions WHERE user_id=$1 AND created_at > now() - interval '90 days'`, [user.id, meta.ua?.slice(0, 300) ?? null]);
+    if (prior.n > 0 && prior.same === 0)
+      await notify(db, null, { userIds: [user.id] }, { type: "security.new_login", email: true, link: "/account", title: "New sign-in to your account", body: `Your account was signed in to from a new device or browser (${(meta.ua ?? "unknown").slice(0, 120)}) at ${new Date().toUTCString()}. If this wasn't you, reset your password now.` });
     const tokens = await issueSession(db, user.id, meta);
     return { user: mapUser(user), ...tokens };
   });
@@ -163,7 +168,9 @@ export async function changePassword(userId: string, current: string, next: stri
     await db.query(`UPDATE users SET password_hash=$2 WHERE id=$1`, [userId, hash]);
     await db.query(`UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, [userId]);
     await audit(db, { actorUserId: userId, action: "user.password_changed", targetType: "user", targetId: userId });
-    return issueSession(db, userId, meta);
+    const pair = await issueSession(db, userId, meta);
+    await notify(db, null, { userIds: [userId] }, { type: "security.password_changed", email: true, link: "/account", title: "Your password was changed", body: "Your password was changed and other devices were signed out. If you didn't do this, reset your password immediately and contact support." });
+    return pair;
   });
 }
 

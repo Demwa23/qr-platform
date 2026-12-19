@@ -4,6 +4,7 @@ import { claimJob, finishJob } from "./services/jobs.js";
 import { sendOutboxEmail } from "./services/email.js";
 import { processBulkJob } from "./services/bulk.js";
 import { expireSubscriptions } from "./services/billing.js";
+import { runUsageAlerts } from "./services/usageAlerts.js";
 
 /** Run a single job; returns false when the queue is empty. */
 export async function runOneJob(types?: string[]): Promise<boolean> {
@@ -37,6 +38,7 @@ export async function drainJobs(types?: string[], max = 1000): Promise<number> {
 /** Daily housekeeping: lapse expired plans, enforce analytics retention, prune old tokens/sessions/jobs. */
 export async function maintenance(): Promise<void> {
   await expireSubscriptions();
+  await runUsageAlerts();
   await system(async (db) => {
     await db.query(`
       DELETE FROM scan_events s USING subscriptions sub, plans p
@@ -46,7 +48,10 @@ export async function maintenance(): Promise<void> {
     await db.query(`DELETE FROM sessions WHERE expires_at < now() OR revoked_at < now() - interval '30 days'`);
     await db.query(`DELETE FROM jobs WHERE status='done' AND created_at < now() - interval '14 days'`);
     await db.query(`DELETE FROM invitations WHERE accepted_at IS NULL AND expires_at < now() - interval '30 days'`);
-    await db.query(`DELETE FROM payments WHERE status='pending' AND created_at < now() - interval '1 day' AND provider='stripe'`);
+    // Abandoned checkouts and unanswered STK pushes are kept for the record, marked canceled.
+    await db.query(`UPDATE payments SET status='canceled', failure_reason=coalesce(failure_reason, 'Not completed within 24 hours') WHERE status='pending' AND created_at < now() - interval '1 day'`);
+    await db.query(`DELETE FROM scan_bot_hits WHERE day < current_date - 400`);
+    await db.query(`DELETE FROM api_usage WHERE day < current_date - 400`);
   });
 }
 

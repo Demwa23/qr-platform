@@ -15,7 +15,7 @@ const settle = () => new Promise((r) => setTimeout(r, 150)); // scans are writte
 
 describe("scan analytics", () => {
   it("records scans with device, OS, browser, country and unique visitors", async () => {
-    const u = await registerUser();
+    const u = await registerUser({ plan: "business" });
     const qr = (await api(u, "POST", "/qr", { name: "Poster", type: "url", kind: "dynamic", payload: { url: "https://poster.example.com" } })).json();
     await scan(qr.shortCode, iphone, "10.0.0.1", "KE");
     await scan(qr.shortCode, iphone, "10.0.0.1", "KE"); // same visitor again
@@ -36,6 +36,22 @@ describe("scan analytics", () => {
     expect(ov.total).toBe(4);
     expect(ov.topCodes[0]).toMatchObject({ id: qr.id, scans: 4 });
     expect(ov.codes.dynamic).toBe(1);
+    expect(ov.byHour).toHaveLength(24);
+    expect(ov.byWeekday.reduce((n: number, d: any) => n + d.scans, 0)).toBe(4);
+    expect(ov.byReferrer).toEqual([{ key: "Direct scan", count: 4 }]);
+  });
+
+  it("free plans get basic statistics only, limited to their analytics history", async () => {
+    const u = await registerUser();
+    const qr = (await api(u, "POST", "/qr", { name: "Poster", type: "url", kind: "dynamic", payload: { url: "https://poster.example.com" } })).json();
+    await scan(qr.shortCode, iphone, "10.9.0.1", "KE");
+    await settle();
+    const a = (await api(u, "GET", `/qr/${qr.id}/analytics?days=365`)).json();
+    expect(a).toMatchObject({ total: 1, unique: 1, locked: true, byCountry: [], byOs: [] });
+    expect(a.byDevice).toEqual([{ key: "mobile", count: 1 }]);
+    expect(a.series).toHaveLength(31); // 30-day history on Free
+    expect((await api(u, "GET", "/analytics/performance?by=branch")).statusCode).toBe(402);
+    expect((await api(u, "GET", "/analytics/report")).statusCode).toBe(402);
   });
 
   it("exports scans as CSV with formula-injection protection", async () => {

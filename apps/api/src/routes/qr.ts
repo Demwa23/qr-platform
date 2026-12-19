@@ -6,7 +6,11 @@ import { badRequest, notFound } from "../errors.js";
 import { assertInScope, requireOrg } from "../lib/context.js";
 import { parse, idParam } from "../lib/validate.js";
 import { audit } from "../services/audit.js";
-import { parseRange, scansCsv, summary } from "../services/analytics.js";
+import { clampRange, parseRange, performance, scansCsv, summary, toCsv, type SummaryFilter } from "../services/analytics.js";
+import { renderReportPdf } from "../services/reportPdf.js";
+import { getOrgPlan } from "../services/plans.js";
+import { getSetting, type BrandSettings } from "../services/settings.js";
+import type { Db } from "../db.js";
 import { MIME, renderExport, type ExportFormat } from "../services/export.js";
 import { assertRefs, createQr, createQrSchema, deleteQr, encodedFor, getQrRow, listQr, listQuerySchema, mapQr, updateQr, updateQrSchema } from "../services/qr.js";
 import { assertExportFormat, assertFeature } from "../services/plans.js";
@@ -185,13 +189,21 @@ export async function qrRoutes(app: FastifyInstance) {
       .send(buf);
   });
 
+  /** The plan decides how far back analytics go and whether the advanced breakdowns are included. */
+  async function planned(db: Db, orgId: string, q: any) {
+    const { plan } = await getOrgPlan(db, orgId);
+    return { plan, range: clampRange(parseRange(q), plan.limits.analyticsRetentionDays), tz: typeof q.tz === "string" ? q.tz : "UTC", advanced: plan.limits.advancedAnalytics };
+  }
+  const filterQuery = z.object({ campaignId: z.uuid().optional(), branchId: z.uuid().optional(), clientId: z.uuid().optional(), productId: z.uuid().optional() });
+
   app.get("/qr/:id/analytics", async (req) => {
     const ctx = await requireOrg(req, "analytics:read");
     const { id } = parse(idParam, req.params);
     const q = req.query as any;
     return ctx.tx(async (db) => {
       await getQrRow(db, ctx.orgId, id);
-      return summary(db, ctx.orgId, parseRange(q), id, typeof q.tz === "string" ? q.tz : "UTC");
+      const p = await planned(db, ctx.orgId, q);
+      return summary(db, ctx.orgId, p.range, id, p.tz, { advanced: p.advanced });
     });
   });
 
@@ -200,7 +212,8 @@ export async function qrRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, req.params);
     const csv = await ctx.tx(async (db) => {
       await getQrRow(db, ctx.orgId, id);
-      return scansCsv(db, ctx.orgId, parseRange(req.query as any), id);
+      const p = await planned(db, ctx.orgId, req.query);
+      return scansCsv(db, ctx.orgId, p.range, id);
     });
     return reply.type("text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="scans-${id.slice(0, 8)}.csv"`).send(csv);
   });
@@ -209,22 +222,74 @@ export async function qrRoutes(app: FastifyInstance) {
   app.get("/analytics/overview", async (req) => {
     const ctx = await requireOrg(req, "analytics:read");
     const q = req.query as any;
+    const f: SummaryFilter = parse(filterQuery, { campaignId: q.campaignId, branchId: q.branchId, clientId: q.clientId, productId: q.productId });
     return ctx.tx(async (db) => {
-      const s = await summary(db, ctx.orgId, parseRange(q), undefined, typeof q.tz === "string" ? q.tz : "UTC");
+      const p = await planned(db, ctx.orgId, q);
+      const s = await summary(db, ctx.orgId, p.range, f, p.tz, { advanced: p.advanced });
       const counts = await one(
         db,
         `SELECT count(*) FILTER (WHERE kind='dynamic')::int AS dynamic, count(*) FILTER (WHERE kind='static')::int AS static,
                 count(*) FILTER (WHERE status='active')::int AS active FROM qr_codes WHERE org_id=$1 AND status <> 'archived'`,
         [ctx.orgId],
       );
-      return { ...s, codes: counts };
+      return { ...s, codes: counts, range: { from: p.range.from.toISOString(), to: p.range.to.toISOString() }, retentionDays: p.plan.limits.analyticsRetentionDays };
+    });
+  });
+
+  /** Performance of branches, campaigns, products or agency clients (advanced analytics). */
+  app.get("/analytics/performance", async (req) => {
+    const ctx = await requireOrg(req, "analytics:read");
+    const q = parse(z.object({ by: z.enum(["branch", "campaign", "product", "client"]), days: z.string().optional(), from: z.string().optional(), to: z.string().optional() }), req.query);
+    return ctx.tx(async (db) => {
+      const p = await planned(db, ctx.orgId, q);
+      if (!p.advanced) await assertFeature(db, ctx.orgId, "advancedAnalytics", "Branch, campaign and product performance");
+      return { by: q.by, items: await performance(db, ctx.orgId, p.range, q.by) };
     });
   });
 
   app.get("/analytics/export.csv", async (req, reply) => {
     const ctx = await requireOrg(req, "analytics:read");
-    const csv = await ctx.tx((db) => scansCsv(db, ctx.orgId, parseRange(req.query as any)));
+    const csv = await ctx.tx(async (db) => scansCsv(db, ctx.orgId, (await planned(db, ctx.orgId, req.query)).range));
     return reply.type("text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="scans.csv"`).send(csv);
+  });
+
+  /** Downloadable report (PDF, or CSV of the aggregated figures). Business plans and up. */
+  app.get("/analytics/report", async (req, reply) => {
+    const ctx = await requireOrg(req, "reports:read", "analytics:read");
+    const q = req.query as any;
+    const format = q.format === "csv" ? "csv" : "pdf";
+    const f: SummaryFilter = parse(filterQuery.extend({ qrId: z.uuid().optional() }), { campaignId: q.campaignId, branchId: q.branchId, clientId: q.clientId, productId: q.productId, qrId: q.qrId });
+    const data = await ctx.tx(async (db) => {
+      await assertFeature(db, ctx.orgId, "reports", "Downloadable reports");
+      const p = await planned(db, ctx.orgId, q);
+      const s = await summary(db, ctx.orgId, p.range, f, p.tz, { advanced: true });
+      const org = await one(db, `SELECT name FROM organizations WHERE id=$1`, [ctx.orgId]);
+      const perf = [];
+      if (!f.qrId && !f.campaignId) {
+        for (const [by, label] of [["branch", "Branch performance"], ["campaign", "Campaign performance"], ["product", "Product performance"], ["client", "Client performance"]] as const) {
+          const rows = await performance(db, ctx.orgId, p.range, by);
+          if (rows.length) perf.push({ label, by, rows });
+        }
+      }
+      let title = "Scan analytics report";
+      if (f.qrId) title = `QR code report: ${(await one(db, `SELECT name FROM qr_codes WHERE id=$1 AND org_id=$2`, [f.qrId, ctx.orgId]))?.name ?? ""}`;
+      if (f.campaignId) title = `Campaign report: ${(await one(db, `SELECT name FROM campaigns WHERE id=$1 AND org_id=$2`, [f.campaignId, ctx.orgId]))?.name ?? ""}`;
+      return { s, p, org, perf, title };
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === "csv") {
+      const rows: unknown[][] = [["total", "", data.s.total], ["unique", "", data.s.unique], ["bot_hits", "", data.s.botHits ?? 0]];
+      for (const d of data.s.series) rows.push(["day", d.date, d.scans]);
+      for (const [k, list] of [["device", data.s.byDevice], ["country", data.s.byCountry], ["region", data.s.byRegion ?? []], ["os", data.s.byOs], ["browser", data.s.byBrowser], ["referrer", data.s.byReferrer ?? []]] as const)
+        for (const r of list) rows.push([k, r.key, r.count]);
+      for (const h of data.s.byHour ?? []) rows.push(["hour", h.hour, h.scans]);
+      for (const c of data.s.topCodes ?? []) rows.push(["top_code", c.name, c.scans]);
+      for (const p of data.perf) for (const r of p.rows) rows.push([p.by, r.name, r.scans]);
+      return reply.type("text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="report-${stamp}.csv"`).send(toCsv(["metric", "key", "value"], rows));
+    }
+    const brand = await getSetting<BrandSettings>("brand");
+    const pdf = await renderReportPdf({ brand: brand.name, orgName: data.org.name, title: data.title, from: data.p.range.from, to: data.p.range.to, summary: data.s, performance: data.perf });
+    return reply.type("application/pdf").header("Content-Disposition", `attachment; filename="report-${stamp}.pdf"`).send(pdf);
   });
 
   // ---------- folders ----------

@@ -20,6 +20,8 @@ import { adminRoutes } from "./routes/admin.js";
 import { publicRoutes } from "./routes/public.js";
 import { productRoutes } from "./routes/products.js";
 import { structureRoutes } from "./routes/structure.js";
+import { engagementRoutes } from "./routes/engagement.js";
+import { adminCommercialRoutes } from "./routes/adminCommercial.js";
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -78,6 +80,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(adminRoutes);
       await api.register(productRoutes);
       await api.register(structureRoutes);
+      await api.register(engagementRoutes);
+      await api.register(adminCommercialRoutes);
     },
     { prefix: "/api/v1" },
   );

@@ -5,8 +5,9 @@ import { badRequest, notFound } from "../errors.js";
 import { requirePlatformAdmin } from "../lib/context.js";
 import { parse, idParam } from "../lib/validate.js";
 import { audit } from "../services/audit.js";
-import { activatePlan, downgradeToFree, mapPayment } from "../services/billing.js";
-import { mapPlan, getOrgPlan, getUsage } from "../services/plans.js";
+import { grantPlan, mapPayment } from "../services/billing.js";
+import { mapPlan, getOrgPlan, getUsage, normalizeLimits } from "../services/plans.js";
+import { planBody, PLAN_COLS } from "./adminCommercial.js";
 import { mapQr } from "../services/qr.js";
 
 const pageQuery = z.object({
@@ -93,7 +94,7 @@ export async function adminRoutes(app: FastifyInstance) {
       const total = (await one(db, `SELECT count(*)::int AS n FROM organizations o ${where}`, params)).n;
       const items = await many(
         db,
-        `SELECT o.id, o.name, o.slug, o.created_at AS "createdAt", s.plan_id AS "planId", s.status, s.provider, s.current_period_end AS "currentPeriodEnd",
+        `SELECT o.id, o.name, o.slug, o.created_at AS "createdAt", o.suspended_at IS NOT NULL AS suspended, s.plan_id AS "planId", s.status, s.provider, s.current_period_end AS "currentPeriodEnd",
                 (SELECT count(*) FROM memberships m WHERE m.org_id=o.id)::int AS members,
                 (SELECT count(*) FROM qr_codes q WHERE q.org_id=o.id)::int AS "qrCount",
                 (SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=o.id AND m.role='owner' ORDER BY m.created_at LIMIT 1) AS "ownerEmail"
@@ -114,7 +115,11 @@ export async function adminRoutes(app: FastifyInstance) {
       const { plan, subscription } = await getOrgPlan(db, id);
       const members = await many(db, `SELECT u.id, u.email, u.name, m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=$1`, [id]);
       const payments = (await many(db, `SELECT * FROM payments WHERE org_id=$1 ORDER BY created_at DESC LIMIT 20`, [id])).map(mapPayment);
-      return { id: org.id, name: org.name, slug: org.slug, createdAt: org.created_at, plan, subscription, usage: await getUsage(db, id), members, payments };
+      const invoices = await many(db, `SELECT id, number, total, currency, status, issued_at AS "issuedAt" FROM invoices WHERE org_id=$1 ORDER BY issued_at DESC LIMIT 20`, [id]);
+      return {
+        id: org.id, name: org.name, slug: org.slug, createdAt: org.created_at, plan, subscription, usage: await getUsage(db, id), members, payments, invoices,
+        suspended: !!org.suspended_at, suspendedReason: org.suspended_reason, profile: { legalName: org.legal_name, email: org.email, phone: org.phone, country: org.country, taxPin: org.tax_pin },
+      };
     });
   });
 
@@ -122,23 +127,13 @@ export async function adminRoutes(app: FastifyInstance) {
   app.post("/admin/orgs/:id/subscription", async (req) => {
     const admin = requirePlatformAdmin(req);
     const { id } = parse(idParam, req.params);
-    const body = parse(z.object({ planId: z.string().min(1), days: z.coerce.number().int().min(1).max(3650).default(30), note: z.string().max(300).optional() }), req.body);
-    return system(async (db) => {
-      const org = await one(db, `SELECT id FROM organizations WHERE id=$1`, [id]);
-      if (!org) throw notFound("Organization");
-      if (body.planId === "free") {
-        await downgradeToFree(db, id, "admin");
-      } else {
-        const plan = await one(db, `SELECT id FROM plans WHERE id=$1`, [body.planId]);
-        if (!plan) throw badRequest("Unknown plan");
-        await activatePlan(db, id, body.planId, "manual", { days: body.days, actorUserId: admin.userId });
-        await db.query(`INSERT INTO payments (org_id, plan_id, provider, provider_ref, amount, currency, status, created_by, raw) VALUES ($1,$2,'manual',$3,0,'usd','succeeded',$4,$5)`, [
-          id, body.planId, `manual-${Date.now()}`, admin.userId, JSON.stringify({ note: body.note ?? null, days: body.days }),
-        ]);
-      }
-      await audit(db, { orgId: id, actorUserId: admin.userId, action: "admin.subscription_set", targetType: "org", targetId: id, meta: body, ip: req.ip });
-      return { ok: true };
-    });
+    const body = parse(z.object({ planId: z.string().min(1), days: z.coerce.number().int().min(1).max(3650).default(30), interval: z.enum(["month", "year"]).default("month"), amountKes: z.number().int().min(0).default(0), note: z.string().max(300).optional() }), req.body);
+    const org = await system((db) => one(db, `SELECT id FROM organizations WHERE id=$1`, [id]));
+    if (!org) throw notFound("Organization");
+    if (body.planId !== "free" && !(await system((db) => one(db, `SELECT id FROM plans WHERE id=$1`, [body.planId])))) throw badRequest("Unknown plan");
+    await grantPlan(admin.userId, id, body.planId, body.days, body.interval, body.amountKes, body.note);
+    await system((db) => audit(db, { orgId: id, actorUserId: admin.userId, action: "admin.subscription_set", targetType: "org", targetId: id, meta: body, ip: req.ip }));
+    return { ok: true };
   });
 
   app.get("/admin/plans", async (req) => {
@@ -149,30 +144,16 @@ export async function adminRoutes(app: FastifyInstance) {
   app.patch("/admin/plans/:id", async (req) => {
     const admin = requirePlatformAdmin(req);
     const { id } = parse(z.object({ id: z.string().min(1).max(40) }), req.params);
-    const body = parse(
-      z.object({
-        name: z.string().trim().min(1).max(60).optional(),
-        description: z.string().max(300).optional(),
-        priceUsdCents: z.number().int().min(0).max(10_000_000).optional(),
-        priceKes: z.number().int().min(0).max(10_000_000).optional(),
-        isActive: z.boolean().optional(),
-        limits: z.object({
-          maxDynamicQr: z.number().int().min(-1), maxStaticQr: z.number().int().min(-1), monthlyScans: z.number().int().min(-1),
-          bulkMaxRows: z.number().int().min(0), apiAccess: z.boolean(), teamMembers: z.number().int().min(-1),
-          analyticsRetentionDays: z.number().int().min(1), customLogo: z.boolean(),
-        }).optional(),
-      }),
-      req.body,
-    );
+    const body = parse(planBody, req.body);
     if (id === "free" && (body.isActive === false || (body.priceUsdCents ?? 0) > 0 || (body.priceKes ?? 0) > 0)) throw badRequest("The free plan must stay active and free");
     return system(async (db) => {
-      const r = await one(
-        db,
-        `UPDATE plans SET name=coalesce($2,name), description=coalesce($3,description), price_usd_cents=coalesce($4,price_usd_cents),
-           price_kes=coalesce($5,price_kes), is_active=coalesce($6,is_active), limits=coalesce($7,limits), updated_at=now() WHERE id=$1 RETURNING *`,
-        [id, body.name ?? null, body.description ?? null, body.priceUsdCents ?? null, body.priceKes ?? null, body.isActive ?? null, body.limits ? JSON.stringify(body.limits) : null],
-      );
-      if (!r) throw notFound("Plan");
+      const cur = await one(db, `SELECT * FROM plans WHERE id=$1`, [id]);
+      if (!cur) throw notFound("Plan");
+      const keys = Object.keys(PLAN_COLS).filter((k) => (body as any)[k] !== undefined);
+      const vals: unknown[] = keys.map((k) => (body as any)[k]);
+      const sets = keys.map((k, i) => `${PLAN_COLS[k]}=$${i + 2}`);
+      if (body.limits) { vals.push(JSON.stringify({ ...normalizeLimits(cur.limits), ...body.limits })); sets.push(`limits=$${vals.length + 1}`); }
+      const r = sets.length ? await one(db, `UPDATE plans SET ${sets.join(", ")}, updated_at=now() WHERE id=$1 RETURNING *`, [id, ...vals]) : cur;
       await audit(db, { actorUserId: admin.userId, action: "admin.plan_updated", targetType: "plan", targetId: id, meta: body, ip: req.ip });
       return mapPlan(r);
     });
@@ -180,14 +161,14 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.get("/admin/payments", async (req) => {
     requirePlatformAdmin(req);
-    const q = parse(pageQuery.extend({ status: z.enum(["pending", "succeeded", "failed"]).optional() }), req.query);
+    const q = parse(pageQuery.extend({ status: z.enum(["pending", "succeeded", "failed", "refunded", "partially_refunded", "canceled"]).optional() }), req.query);
     return system(async (db) => {
       const where = q.status ? `WHERE p.status = $1` : "";
       const params = q.status ? [q.status] : [];
       const total = (await one(db, `SELECT count(*)::int AS n FROM payments p ${where}`, params)).n;
       const rows = await many(
         db,
-        `SELECT p.*, o.name AS org_name FROM payments p JOIN organizations o ON o.id=p.org_id ${where} ORDER BY p.created_at DESC LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
+        `SELECT p.*, o.name AS org_name, i.id AS invoice_id FROM payments p JOIN organizations o ON o.id=p.org_id LEFT JOIN invoices i ON i.payment_id=p.id ${where} ORDER BY p.created_at DESC LIMIT ${q.pageSize} OFFSET ${(q.page - 1) * q.pageSize}`,
         params,
       );
       return { items: rows.map((r) => ({ ...mapPayment(r), orgId: r.org_id, orgName: r.org_name, failureReason: r.failure_reason })), total, page: q.page, pageSize: q.pageSize };
