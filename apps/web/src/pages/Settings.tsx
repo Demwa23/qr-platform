@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, useSession } from "../lib/session";
+import { adoptAccessToken, api, useSession } from "../lib/session";
 import { Button, Card, Confirm, Field, Input, PageHeader, useToast } from "../components/ui";
 import { errorMessage } from "../lib/util";
 
@@ -30,7 +30,7 @@ export default function Settings() {
           </form>
         </Card>
         <Card title="Change password">
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run("pw", async () => { await api.changePassword(pw.current, pw.next); setPw({ current: "", next: "" }); }, "Password changed. Other devices were signed out."); }}>
+          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run("pw", async () => { const r = await api.changePassword(pw.current, pw.next); adoptAccessToken(r.accessToken); setPw({ current: "", next: "" }); }, "Password changed. Your other devices were signed out."); }}>
             <Field label="Current password"><Input type="password" autoComplete="current-password" required value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
             <Field label="New password" hint="At least 10 characters, with letters and numbers."><Input type="password" autoComplete="new-password" minLength={10} required value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
             <Button type="submit" loading={busy === "pw"}>Change password</Button>

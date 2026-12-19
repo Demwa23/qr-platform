@@ -103,8 +103,8 @@ export async function authRoutes(app: FastifyInstance) {
   app.post("/me/password", strict, async (req, reply) => {
     const body = parse(z.object({ currentPassword: z.string().min(1), newPassword: z.string() }), req.body);
     const u = requireUser(req);
-    await auth.changePassword(u.userId, body.currentPassword, body.newPassword);
-    reply.clearCookie(COOKIE, { path: "/api/v1/auth" });
-    return { ok: true };
+    const r = await auth.changePassword(u.userId, body.currentPassword, body.newPassword, meta(req));
+    setRefreshCookie(reply, r.refreshToken);
+    return { ok: true, ...r };
   });
 }

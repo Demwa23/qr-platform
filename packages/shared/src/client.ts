@@ -100,7 +100,7 @@ export class QrApi {
   resetPassword(token: string, password: string) { return this.req<{ ok: true }>("POST", "/auth/reset-password", { body: { token, password } }); }
   me() { return this.req<{ user: User; organizations: Organization[] }>("GET", "/me"); }
   updateMe(name: string) { return this.req<{ user: User }>("PATCH", "/me", { body: { name } }); }
-  changePassword(currentPassword: string, newPassword: string) { return this.req<{ ok: true }>("POST", "/me/password", { body: { currentPassword, newPassword } }); }
+  changePassword(currentPassword: string, newPassword: string) { return this.req<{ ok: true; accessToken: string; refreshToken: string; expiresIn: number }>("POST", "/me/password", { body: { currentPassword, newPassword } }); }
 
   // ---------- org & team ----------
   createOrg(name: string) { return this.req<{ id: string }>("POST", "/orgs", { body: { name } }); }

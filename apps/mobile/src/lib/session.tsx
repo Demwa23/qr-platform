@@ -51,6 +51,12 @@ export const api = new QrApi({
   onUnauthorized: () => onSessionLost?.(),
 });
 
+/** Adopt a new token pair issued outside sign-in (password change revokes every other session). */
+export async function adoptTokens(r: { accessToken: string; refreshToken: string }) {
+  accessToken = r.accessToken;
+  await storage.set(REFRESH_KEY, r.refreshToken);
+}
+
 /** Headers for native downloads (expo-file-system) that bypass the fetch client. */
 export async function authHeaders(): Promise<Record<string, string>> {
   if (!accessToken) await refreshAccess();

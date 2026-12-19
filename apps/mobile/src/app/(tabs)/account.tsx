@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { Button, Card, Chip, ErrorBox, Field, Input, s } from "../../components/ui";
-import { API_BASE, api, errorMessage, useSession } from "../../lib/session";
+import { adoptTokens, API_BASE, api, errorMessage, useSession } from "../../lib/session";
 import { limitText } from "../../lib/util";
 
 export default function Account() {
@@ -60,7 +60,7 @@ export default function Account() {
         <Field label="Current password"><Input value={pw.current} onChangeText={(current) => setPw({ ...pw, current })} secureTextEntry accessibilityLabel="Current password" /></Field>
         <Field label="New password" hint="At least 10 characters with letters and numbers"><Input value={pw.next} onChangeText={(next) => setPw({ ...pw, next })} secureTextEntry accessibilityLabel="New password" /></Field>
         <Button title="Change password" variant="secondary" loading={busy === "pw"} disabled={!pw.current || pw.next.length < 10}
-          onPress={() => run("pw", async () => { await api.changePassword(pw.current, pw.next); setPw({ current: "", next: "" }); }, "Password changed")} />
+          onPress={() => run("pw", async () => { await adoptTokens(await api.changePassword(pw.current, pw.next)); setPw({ current: "", next: "" }); }, "Password changed. Your other devices were signed out.")} />
       </Card>
 
       <Text style={[s.hint, { marginBottom: 8 }]}>Team, API keys, bulk generation and admin tools are in the web app at {API_BASE}.</Text>

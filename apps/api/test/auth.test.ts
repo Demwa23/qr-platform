@@ -80,7 +80,11 @@ describe("authentication", () => {
   it("changes password only with the current password", async () => {
     const u = await registerUser();
     expect((await api(u, "POST", "/me/password", { currentPassword: "nope-nope-123", newPassword: "next-password-99" })).statusCode).toBe(400);
-    expect((await api(u, "POST", "/me/password", { currentPassword: u.password, newPassword: "next-password-99" })).statusCode).toBe(200);
+    const r = await api(u, "POST", "/me/password", { currentPassword: u.password, newPassword: "next-password-99" });
+    expect(r.statusCode).toBe(200);
+    // Every old session is revoked; the device that changed the password gets a fresh one.
+    expect((await api(null, "POST", "/auth/refresh", { refreshToken: u.refreshToken })).statusCode).toBe(401);
+    expect((await api(null, "POST", "/auth/refresh", { refreshToken: r.json().refreshToken })).statusCode).toBe(200);
     expect((await api(null, "POST", "/auth/login", { email: u.email, password: "next-password-99" })).statusCode).toBe(200);
   });
 

@@ -1,0 +1,72 @@
+# Production-style stack on one host: Postgres, Redis, migrations, API (+ web app), worker.
+#   cp .env.example .env   # then fill in secrets (see docs/ENVIRONMENT.md)
+#   docker compose up -d --build
+# Put a TLS-terminating reverse proxy (Caddy, nginx, a cloud load balancer) in front of port 4000.
+name: qr-platform
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://qr_app:${QR_APP_PASSWORD}@postgres:5432/qr
+  REDIS_URL: redis://redis:6379
+  STORAGE_DIR: /data/storage
+  TRUST_PROXY: "true"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: qr
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      QR_OWNER_PASSWORD: ${QR_OWNER_PASSWORD:?set QR_OWNER_PASSWORD}
+      QR_APP_PASSWORD: ${QR_APP_PASSWORD:?set QR_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d qr"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  migrate:
+    build: .
+    image: qr-platform:latest
+    command: ["node", "apps/api/dist/scripts/migrate.js"]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://qr_owner:${QR_OWNER_PASSWORD}@postgres:5432/qr
+      APP_DB_ROLE: qr_app
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    image: qr-platform:latest
+    restart: unless-stopped
+    env_file: .env
+    environment: *app-env
+    ports: ["${API_PORT:-4000}:4000"]
+    volumes: [storage:/data/storage]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_started }
+
+  worker:
+    image: qr-platform:latest
+    restart: unless-stopped
+    command: ["node", "apps/api/dist/worker.js"]
+    healthcheck: { disable: true }
+    env_file: .env
+    environment: *app-env
+    volumes: [storage:/data/storage]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  storage:

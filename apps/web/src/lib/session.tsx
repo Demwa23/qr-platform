@@ -23,6 +23,9 @@ async function refreshAccess(): Promise<string | null> {
   return refreshing;
 }
 
+/** Adopt tokens returned by the API outside sign-in (e.g. after a password change; the cookie is already set). */
+export function adoptAccessToken(token: string) { accessToken = token; }
+
 export const api = new QrApi({
   baseUrl: API_BASE,
   getAccessToken: () => accessToken,

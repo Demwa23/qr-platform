@@ -152,16 +152,18 @@ export async function resetPassword(token: string, password: string) {
   });
 }
 
-export async function changePassword(userId: string, current: string, next: string) {
+/** Changes the password, signs out every session, and returns a fresh session for the device that made the change. */
+export async function changePassword(userId: string, current: string, next: string, meta: { ua?: string; ip?: string }): Promise<TokenPair> {
   const problem = passwordProblems(next);
   if (problem) throw badRequest(problem);
   const u = await tx({ userId }, (db) => one(db, `SELECT password_hash FROM users WHERE id=$1`, [userId]));
   if (!u || !(await verifyPassword(current, u.password_hash))) throw badRequest("Current password is incorrect");
   const hash = await hashPassword(next);
-  await tx({ userId }, async (db) => {
+  return tx({ userId }, async (db) => {
     await db.query(`UPDATE users SET password_hash=$2 WHERE id=$1`, [userId, hash]);
     await db.query(`UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL`, [userId]);
     await audit(db, { actorUserId: userId, action: "user.password_changed", targetType: "user", targetId: userId });
+    return issueSession(db, userId, meta);
   });
 }
 

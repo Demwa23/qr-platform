@@ -1,0 +1,124 @@
+# Environment configuration
+
+The API and worker read their settings from environment variables. In development they come from `apps/api/.env`; with Docker Compose they come from `.env`. The process refuses to start if any value is invalid, and the error message names the variable. Template: `.env.example`.
+
+## Core (required)
+
+| Variable | Example | Notes |
+|---|---|---|
+| `DATABASE_URL` | `postgres://qr_app:…@db:5432/qr` | Must be the **app role** (member of `qr_app_role`), never the owner or a superuser. Compose builds this from `QR_APP_PASSWORD`. |
+| `MIGRATION_DATABASE_URL` | `postgres://qr_owner:…@db:5432/qr` | Owner role; used only by `migrate`. |
+| `APP_DB_ROLE` | `qr_app` | `migrate` grants `qr_app_role` to this role. |
+| `JWT_SECRET` | 48+ random bytes | At least 32 characters. Changing it signs everyone out. |
+| `SCAN_HASH_SALT` | random | Salts the visitor hashes used to count unique scans. Must be changed from the default in production. |
+| `APP_URL` | `https://app.example.com` | Links in emails, Stripe return URLs. |
+| `API_PUBLIC_URL` | `https://app.example.com` | Used to build the M-Pesa callback URL. |
+| `SHORT_URL_BASE` | `https://app.example.com/r` | Encoded into every dynamic code. **Never change this after printing codes.** |
+| `CORS_ORIGINS` | `https://app.example.com` | Comma-separated. Only needed for browser origins different from the API. The native apps don't need CORS. |
+
+Optional core settings:
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DATABASE_SSL` | — | Set `true` for managed Postgres that requires TLS. |
+| `DATABASE_POOL_MAX` | `20` | |
+| `TRUST_PROXY` | — | Set `true` behind a reverse proxy or load balancer. |
+| `SERVE_WEB_DIR` | set in the image | The API serves the built web app from here. |
+| `PORT` | `4000` | |
+| `HOST` | `0.0.0.0` | |
+
+## Email: needed for verification, password reset and invitations
+
+| Variable | Example |
+|---|---|
+| `SMTP_URL` | `smtps://user:pass@smtp.provider.com:465` (any SMTP provider: SES, Postmark, Mailgun, SendGrid, Gmail Workspace…) |
+| `EMAIL_FROM` | `QR Platform <no-reply@example.com>`. Its domain needs SPF/DKIM set up with your provider. |
+
+Without `SMTP_URL`:
+- **Development** prints emails to the worker log.
+- **Production** refuses to send. The job retries, and the error is recorded on the outbox row.
+
+## Stripe: card payments (USD)
+
+**External setup you need to do:**
+1. Create a Stripe account and activate it for live payments.
+2. Copy the secret key (`sk_live_…`) into **`STRIPE_SECRET_KEY`**.
+3. In Developers → Webhooks, add the endpoint `https://<API_PUBLIC_URL>/api/v1/webhooks/stripe`. Subscribe it to these events:
+   - `checkout.session.completed`
+   - `checkout.session.expired`
+   - `invoice.paid`
+   - `invoice.payment_failed`
+   - `customer.subscription.updated`
+   - `customer.subscription.deleted`
+4. Copy that endpoint's signing secret (`whsec_…`) into **`STRIPE_WEBHOOK_SECRET`**.
+5. In Settings → Billing → Customer portal, activate the portal. It is used by "Manage billing".
+
+You don't need to create products or prices: Checkout uses each plan's price from the database (admins edit prices in Admin → Plans). To test, use `sk_test_…` keys and run `stripe listen --forward-to localhost:4000/api/v1/webhooks/stripe`.
+
+## M-Pesa (Safaricom Daraja): STK push payments (KES)
+
+**External setup you need to do:**
+1. Create an app at developer.safaricom.co.ke and enable Lipa Na M-Pesa Online.
+2. For live payments, go live with your Paybill or Till number. This needs Safaricom approval.
+3. Set the variables:
+
+| Variable | Value |
+|---|---|
+| `MPESA_ENV` | `sandbox` or `production` |
+| `MPESA_CONSUMER_KEY` / `MPESA_CONSUMER_SECRET` | From the Daraja app |
+| `MPESA_SHORTCODE` | Paybill or Till number (`174379` in the sandbox) |
+| `MPESA_PASSKEY` | The Lipa Na M-Pesa Online passkey |
+| `MPESA_CALLBACK_SECRET` | A long random string you choose |
+
+The callback URL is `${API_PUBLIC_URL}/api/v1/webhooks/mpesa/${MPESA_CALLBACK_SECRET}`. It must be public HTTPS, so Daraja cannot reach `localhost`; use a tunnel for testing.
+
+Callbacks are not trusted on their own: every callback is confirmed with Daraja's STK Query API and its amount is checked against the payment.
+
+A successful payment activates the plan for 30 days. If it isn't renewed, the workspace drops to Free after `SUBSCRIPTION_GRACE_DAYS` (default 3).
+
+If neither Stripe nor M-Pesa is configured, the billing page says payments are not set up. Admins can still grant plans manually.
+
+## File storage (bulk ZIP exports)
+
+| Variable | Notes |
+|---|---|
+| `STORAGE_DRIVER` | `local` (default; a disk volume) or `s3` |
+| `STORAGE_DIR` | Local path; `/data/storage` in the image |
+| `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` | For AWS S3 or a compatible store (Cloudflare R2, MinIO, Backblaze B2). `S3_ENDPOINT` is only needed for non-AWS stores. |
+
+## Analytics location
+
+- **Country:** read from CDN headers when present (`CF-IPCountry`, `X-Vercel-IP-Country`, `CloudFront-Viewer-Country`, `X-Country-Code`).
+- **City and country without a CDN:** download MaxMind GeoLite2-City (free account at maxmind.com), mount the `.mmdb` file into the container, and set `GEOIP_DB_PATH`.
+
+## Limits and tuning
+
+| Variable | Default | Notes |
+|---|---|---|
+| `REDIS_URL` | unset | Shares rate-limit counters across API instances. Without it, the limits are per process. |
+| `RATE_LIMIT_MAX` | `300` | Requests per minute per IP. |
+| `AUTH_RATE_LIMIT_MAX` | `20` | Login, register and password reset, per minute per IP. |
+| `BULK_MAX_UPLOAD_BYTES` | 5 MB | |
+| `ACCESS_TOKEN_TTL_SECONDS` | `900` | |
+| `REFRESH_TOKEN_TTL_DAYS` | `30` | |
+| `LOG_LEVEL` | `info` | |
+
+## Web and mobile build settings
+
+| Where | Variable | Notes |
+|---|---|---|
+| Web (build time) | `VITE_API_URL` | Only when the web app is hosted on a different origin from the API. |
+| Mobile (build time) | `EXPO_PUBLIC_API_URL` | Set per profile in `apps/mobile/eas.json`. In development, use your LAN IP, or `10.0.2.2` on the Android emulator. |
+
+## External accounts checklist
+
+- [ ] Domain and DNS for the app, and optionally a short-link domain
+- [ ] Server or container host, plus PostgreSQL 16 (and optionally Redis)
+- [ ] SMTP provider with a verified sending domain
+- [ ] Stripe account: live keys, webhook, customer portal
+- [ ] Safaricom Daraja app, go-live approval for your shortcode, and the passkey
+- [ ] S3-compatible bucket (optional)
+- [ ] MaxMind GeoLite2 license (optional)
+- [ ] Apple Developer Program and App Store Connect app record
+- [ ] Google Play Console account and app
+- [ ] Expo account (for EAS Build and Submit)

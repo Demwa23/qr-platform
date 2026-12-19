@@ -39,7 +39,10 @@ export async function sendOutboxEmail(outboxId: number): Promise<void> {
   const t = getTransport();
   try {
     if (t) await t.sendMail({ from: config.EMAIL_FROM, to: msg.to_email, subject: msg.subject, text: msg.text_body, html: msg.html_body ?? undefined });
-    else if (config.NODE_ENV !== "test") console.info(`[email:dev] to=${msg.to_email} subject="${msg.subject}"\n${msg.text_body}`);
+    else if (config.NODE_ENV === "production") {
+      // Never write message bodies (they hold reset / verification tokens) to production logs.
+      throw new Error("SMTP_URL is not configured; email not sent");
+    } else if (config.NODE_ENV !== "test") console.info(`[email:dev] to=${msg.to_email} subject="${msg.subject}"\n${msg.text_body}`);
   } catch (e) {
     await system((db) => db.query(`UPDATE email_outbox SET error=$2 WHERE id=$1`, [outboxId, String((e as Error).message).slice(0, 500)]));
     throw e;
