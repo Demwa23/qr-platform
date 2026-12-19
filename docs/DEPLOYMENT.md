@@ -67,6 +67,21 @@ GRANT CONNECT ON DATABASE qr TO qr_app;
 
 On a managed provider that doesn't allow `CREATEROLE`, create `qr_app_role` yourself before the first migration (`CREATE ROLE qr_app_role NOLOGIN NOBYPASSRLS; GRANT qr_app_role TO qr_app;`). The migration skips creating it when it already exists.
 
+## Option C: Render + Neon (free, for a demo or a pilot)
+
+One free Render web service runs the API, the web app and the worker in one container (`render.yaml`, start command `node apps/api/dist/scripts/start-all.js`). The database is a free Neon PostgreSQL project.
+
+1. **Neon.** Create a project at neon.tech (PostgreSQL 16 or newer, region AWS Europe (Frankfurt)). Copy the connection string from **Connect**. The default `neondb_owner` role has `CREATEROLE`, which the start script needs. A `-pooler` host is switched to the direct host automatically.
+2. **Render.** New → Blueprint, pick this repository. Fill in `MIGRATION_DATABASE_URL` (the Neon string), `ADMIN_EMAIL` and `ADMIN_PASSWORD`. The other secrets are generated.
+3. **Deploy.** On every start, `start-all` creates or updates the `qr_app` login role (with `APP_DB_PASSWORD`), applies new migrations as the owner, creates the admin if missing (an existing user is only promoted), starts the worker loop in the same process (`RUN_WORKER_IN_PROCESS=true`) and then the API. The API connects as `qr_app`, so row-level security applies.
+4. **URLs.** `APP_URL`, `API_PUBLIC_URL`, `SHORT_URL_BASE` and `CORS_ORIGINS` default to `RENDER_EXTERNAL_URL` (`https://<service>.onrender.com`). Set `PUBLIC_URL` or those variables to your own domain before you print dynamic codes, because `SHORT_URL_BASE` must never change afterwards.
+
+Limits of the free plans:
+- The service sleeps after 15 minutes without traffic; the next visit takes about a minute to wake it. Scheduled work (renewal reminders, expiry) only runs while it is awake.
+- There is no persistent disk, so bulk ZIP exports and uploaded logos, images and PDFs are lost on restart or redeploy. Set `STORAGE_DRIVER=s3` with an S3-compatible bucket (Cloudflare R2 has a free tier) to keep them.
+- Without `SMTP_URL`, no emails are sent (verification, password reset, invitations). Sign-in does not need a verified email.
+- Move to a paid Render instance (and a separate worker service) before real customers depend on it.
+
 ## Short links domain
 
 Dynamic codes encode `SHORT_URL_BASE/<code>`. That URL is printed on physical media, so choose it before you go live and never change it. It can be the app domain (`https://app.example.com/r`) or a short domain (`https://qr.example.com/r`) pointed at the same API.

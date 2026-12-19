@@ -55,14 +55,10 @@ export async function maintenance(): Promise<void> {
   });
 }
 
-async function main() {
-  console.info(`[worker] started (${config.NODE_ENV})`);
-  let stopping = false;
-  const stop = () => { stopping = true; };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+/** The job loop. Runs until shouldStop() returns true. Used by the standalone worker and by start-all (in-process mode). */
+export async function workerLoop(shouldStop: () => boolean = () => false): Promise<void> {
   let lastMaintenance = 0;
-  while (!stopping) {
+  while (!shouldStop()) {
     try {
       if (Date.now() - lastMaintenance > 3600_000) {
         await maintenance();
@@ -75,6 +71,15 @@ async function main() {
       await new Promise((r) => setTimeout(r, 5000));
     }
   }
+}
+
+async function main() {
+  console.info(`[worker] started (${config.NODE_ENV})`);
+  let stopping = false;
+  const stop = () => { stopping = true; };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+  await workerLoop(() => stopping);
   console.info("[worker] stopped");
   process.exit(0);
 }

@@ -1,0 +1,38 @@
+# Render Blueprint: one free web service running the API, the web app and the worker in a single container.
+# The database is an external PostgreSQL 16+ whose owner role has CREATEROLE (Neon's free tier works).
+# See docs/DEPLOYMENT.md, "Option C: Render + Neon (free)".
+services:
+  - type: web
+    name: qr-nexus
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerCommand: node apps/api/dist/scripts/start-all.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # Owner connection string from Neon (Dashboard -> Connect). Used for migrations and to create the app role.
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      # First platform admin, created on the first start. Password: 10+ characters with letters and numbers.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_POOL_MAX
+        value: "5"
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SCAN_HASH_SALT
+        generateValue: true
+      - key: TRUST_PROXY
+        value: "true"
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
+      # APP_URL, API_PUBLIC_URL, SHORT_URL_BASE and CORS_ORIGINS default to the service's onrender.com URL.
+      # Set them (and PUBLIC_URL) to your own domain before printing dynamic codes.
