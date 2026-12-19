@@ -1,5 +1,50 @@
-import { type QrType } from "@qr/shared";
-import { Field, Input, Select, Textarea } from "./ui";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { SOCIAL_NETWORKS, type QrType } from "@qr/shared";
+import { Button, Field, Input, Select, Textarea, useToast } from "./ui";
+import { api, useSession } from "../lib/session";
+import { errorMessage } from "../lib/util";
+
+const NETWORK_LABELS: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X (Twitter)", tiktok: "TikTok", linkedin: "LinkedIn", youtube: "YouTube", whatsapp: "WhatsApp", telegram: "Telegram", website: "Website", other: "Other link" };
+
+function ProductPicker({ value, onChange, error }: { value: string; onChange: (id: string) => void; error?: string }) {
+  const s = useSession();
+  const products = useQuery({ queryKey: ["products", s.org?.id, "picker"], queryFn: () => api.products({ pageSize: 100 }) });
+  return (
+    <div className="space-y-2">
+      <Field label="Product" error={error} hint={<>The code opens a hosted product page. <Link className="text-blue-600" to="/products">Manage products</Link></>}>
+        <Select value={value ?? ""} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Choose a product…</option>
+          {products.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}{p.sku ? ` (${p.sku})` : ""}{p.qrId ? " · has a code" : ""}</option>)}
+        </Select>
+      </Field>
+      {products.data && products.data.items.length === 0 && <p className="text-sm text-slate-600">No products yet. <Link className="text-blue-600" to="/products?new=1">Create your first product</Link>.</p>}
+    </div>
+  );
+}
+
+function DocumentUpload({ value, onChange, error }: { value: Record<string, any>; onChange: (v: Record<string, any>) => void; error?: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Field label="PDF document" error={error} hint={value.fileName ? `Uploaded: ${value.fileName}` : "PDF up to 15 MB. It opens in the browser when scanned."}>
+      <div className="flex items-center gap-3">
+        <input type="file" accept="application/pdf,.pdf" aria-label="PDF document" disabled={busy} className="text-sm" onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f) return;
+          setBusy(true);
+          try {
+            const up = await api.uploadFile(f, f.name, "document");
+            onChange({ ...value, fileId: up.id, fileName: up.filename, title: value.title || f.name.replace(/\.pdf$/i, "") });
+            toast("Document uploaded");
+          } catch (err) { toast(errorMessage(err), "error"); } finally { setBusy(false); e.target.value = ""; }
+        }} />
+        {busy && <span className="text-sm text-slate-500">Uploading…</span>}
+      </div>
+    </Field>
+  );
+}
 
 export { DEFAULT_PAYLOADS, validatePayload } from "@qr/shared";
 
@@ -59,6 +104,39 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
           <button type="button" className="text-left text-sm text-blue-600 sm:col-span-2" onClick={() => navigator.geolocation?.getCurrentPosition((p) => onChange({ ...value, latitude: +p.coords.latitude.toFixed(6), longitude: +p.coords.longitude.toFixed(6) }))}>Use my current location</button>
         </div>
       );
+    case "product":
+      return <ProductPicker value={value.productId} onChange={(id) => set("productId", id)} error={err("productId")} />;
+    case "document":
+      return (
+        <div className="space-y-4">
+          <DocumentUpload value={value} onChange={onChange} error={err("fileId")} />
+          {text("title", "Title", { maxLength: 150 })}
+          <Field label="Description (optional)"><Textarea rows={2} maxLength={500} value={value.description ?? ""} onChange={(e) => set("description", e.target.value)} /></Field>
+        </div>
+      );
+    case "social": {
+      const links: { network: string; label?: string; url: string }[] = value.links ?? [];
+      const setLink = (i: number, patch: Record<string, string>) => set("links", links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+      return (
+        <div className="space-y-4">
+          {text("title", "Page title", { maxLength: 100, placeholder: "Follow us" })}
+          <Field label="Short description (optional)"><Textarea rows={2} maxLength={300} value={value.description ?? ""} onChange={(e) => set("description", e.target.value)} /></Field>
+          <div className="space-y-2">
+            <div className="text-sm font-medium text-slate-700">Links</div>
+            {links.map((l, i) => (
+              <div key={i} className="grid gap-2 rounded-lg border border-slate-200 p-2 sm:grid-cols-[140px_1fr_1fr_auto]">
+                <Select aria-label="Network" value={l.network} onChange={(e) => setLink(i, { network: e.target.value })}>{SOCIAL_NETWORKS.map((n) => <option key={n} value={n}>{NETWORK_LABELS[n]}</option>)}</Select>
+                <Input aria-label="Link URL" type="url" placeholder="https://…" value={l.url} onChange={(e) => setLink(i, { url: e.target.value })} />
+                <Input aria-label="Button label" placeholder="Button label (optional)" maxLength={60} value={l.label ?? ""} onChange={(e) => setLink(i, { label: e.target.value })} />
+                <Button variant="ghost" aria-label="Remove link" onClick={() => set("links", links.filter((_, j) => j !== i))} disabled={links.length <= 1}>✕</Button>
+              </div>
+            ))}
+            {showErrors && (errors.links || Object.entries(errors).find(([k]) => k.startsWith("links"))?.[1]) && <p className="text-xs text-red-600">{errors.links ?? Object.entries(errors).find(([k]) => k.startsWith("links"))?.[1]}</p>}
+            <Button variant="secondary" disabled={links.length >= 12} onClick={() => set("links", [...links, { network: "website", label: "", url: "" }])}>+ Add link</Button>
+          </div>
+        </div>
+      );
+    }
     case "event":
       return (
         <div className="grid gap-4 sm:grid-cols-2">

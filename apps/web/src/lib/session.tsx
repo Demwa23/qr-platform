@@ -46,7 +46,11 @@ interface SessionState {
   signOut: () => Promise<void>;
   reload: () => Promise<void>;
   can: (p: Permission) => boolean;
+  /** Set for branch managers / client users: what part of the workspace they see. */
+  scope: { branchIds: string[] | null; clientIds: string[] | null } | null;
 }
+
+const ORG_WIDE: Permission[] = ["team:manage", "billing:manage", "apikeys:manage", "org:update", "org:delete", "branches:manage", "clients:manage", "audit:read"];
 
 const Ctx = createContext<SessionState | null>(null);
 
@@ -114,7 +118,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         clear();
       },
       reload,
-      can: (p) => can(org?.role, p),
+      can: (p) => can(org?.role, p) && !((org?.scopeBranchIds || org?.scopeClientIds) && ORG_WIDE.includes(p)),
+      scope: org && (org.scopeBranchIds || org.scopeClientIds) ? { branchIds: org.scopeBranchIds ?? null, clientIds: org.scopeClientIds ?? null } : null,
     };
   }, [status, user, orgs, orgId, applyOrg, reload, clear, qc]);
 

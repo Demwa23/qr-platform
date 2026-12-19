@@ -1,6 +1,6 @@
 import type { QrType } from "./content.js";
 import type { QrStyleInput } from "./style.js";
-import type { BulkJob, Folder, Organization, Paginated, Payment, Plan, QrCode, QrKind, QrStatus, Role, ScanSummary, Subscription, Usage, User } from "./types.js";
+import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
 export class ApiRequestError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) {
@@ -24,20 +24,39 @@ export interface ClientOptions {
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 export interface AuthResult { user: User; accessToken: string; refreshToken: string; expiresIn: number; orgId?: string }
-export interface Member { userId: string; email: string; name: string; role: Role; joinedAt: string }
-export interface Invitation { id: string; email: string; role: Role; expiresAt: string; createdAt?: string; devToken?: string }
-export interface ApiKey { id: string; name: string; prefix: string; role: Role; lastUsedAt: string | null; createdAt: string; key?: string }
+export interface Member { userId: string; email: string; name: string; role: Role; joinedAt: string; title?: string | null; scopeBranchIds?: string[] | null; scopeClientIds?: string[] | null }
+export interface Invitation { id: string; email: string; role: Role; expiresAt: string; createdAt?: string; devToken?: string; scopeBranchIds?: string[] | null; scopeClientIds?: string[] | null }
+export interface ApiKey { id: string; name: string; prefix: string; role: Role; scopes: ApiScope[]; rateLimitPerMinute: number; expiresAt: string | null; requestCount: number; lastUsedAt: string | null; createdAt: string; key?: string }
+export interface OrgProfile { legalName: string | null; email: string | null; phone: string | null; website: string | null; address: string | null; country: string; taxPin: string | null; industry: string | null }
+export interface Upload { id: string; filename: string; mime: string; sizeBytes: number; url: string; width: number | null; height: number | null }
+export interface BulkParse { uploadId: string; format: "csv" | "xlsx"; rowCount: number; headers: string[]; sample: Record<string, string>[]; suggestedMapping: Record<string, string>; fields: string[] }
+export interface BulkPreview { total: number; valid: number; invalid: { row: number; error: string }[]; invalidCount: number; duplicates: { row: number; duplicateOf: number }[]; duplicateCount: number; preview: { row: number; name: string; type: QrType; payload: Record<string, unknown> }[]; existingDestinations: string[] }
+export interface CheckoutResult { paymentId?: string | null; reference?: string; amount?: number; url?: string; status: "pending" | "succeeded" | "scheduled"; message?: string; scheduled?: boolean; effectiveAt?: string }
+export interface Performance { id: string; name: string; codes: number; scans: number; unique: number }
+export interface CampaignReport {
+  campaign: Campaign; range: { from: string; to: string };
+  totals: { scans: number; unique_scans: number; qrCount: number; goalProgress: number | null; costPerScanKes: number | null };
+  series: { date: string; scans: number; unique: number }[]; topCodes: { id: string; name: string; scans: number; unique: number }[];
+  byDevice: { key: string; count: number }[]; byCountry: { key: string; count: number }[];
+}
+export interface SiteInfo { brand: { name: string; supportEmail: string; salesEmail: string; supportPhone?: string }; announcement: { enabled: boolean; text: string; tone: "info" | "warning" | "success" }; signup: { enabled: boolean } }
 export interface StyleTemplate { id: string; name: string; style: QrStyleInput; createdAt: string }
-export interface OrgDetails { id: string; name: string; slug: string; role: Role; createdAt: string; plan: Plan; subscription: Subscription; usage: Usage }
+export interface OrgDetails {
+  id: string; name: string; slug: string; role: Role; createdAt: string; plan: Plan; subscription: Subscription; usage: Usage;
+  profile: OrgProfile; branding: Branding; onboarding: Record<string, boolean>; suspended: boolean; suspendedReason: string | null;
+  scopeBranchIds: string[] | null; scopeClientIds: string[] | null;
+}
 export interface HistoryEntry { id: number; oldPayload: any; newPayload: any; changedAt: string; changedBy: string | null }
 export interface AuditLog { id: number; action: string; targetType: string | null; targetId: string | null; meta: any; createdAt: string; actorEmail: string | null; orgName?: string; ip?: string }
-export interface CreateQrBody {
+interface QrRefs { campaignId?: string | null; branchId?: string | null; clientId?: string | null; category?: string | null }
+export interface CreateQrBody extends QrRefs {
   name: string; type: QrType; kind: QrKind; payload: Record<string, unknown>; style?: QrStyleInput;
   folderId?: string | null; tags?: string[]; expiresAt?: string | null;
 }
-export interface UpdateQrBody { name?: string; payload?: Record<string, unknown>; style?: QrStyleInput; status?: QrStatus; folderId?: string | null; tags?: string[]; expiresAt?: string | null }
-export interface ListQrQuery { search?: string; type?: QrType; kind?: QrKind; status?: QrStatus; folderId?: string; tag?: string; sort?: string; page?: number; pageSize?: number }
-export interface BulkOptions { kind: QrKind; format: "png" | "svg" | "pdf"; defaultType?: QrType; style?: QrStyleInput; folderId?: string | null; size?: number }
+export interface UpdateQrBody extends QrRefs { name?: string; payload?: Record<string, unknown>; style?: QrStyleInput; status?: QrStatus; folderId?: string | null; tags?: string[]; expiresAt?: string | null }
+export interface ListQrQuery { search?: string; type?: QrType; kind?: QrKind; status?: QrStatus; folderId?: string; tag?: string; sort?: string; page?: number; pageSize?: number; campaignId?: string; branchId?: string; clientId?: string; productId?: string; category?: string; expiry?: "expired" | "expiring" | "none" }
+export interface BulkOptions extends QrRefs { kind: QrKind; format: "png" | "svg" | "pdf"; defaultType?: QrType; style?: QrStyleInput; folderId?: string | null; size?: number }
+export type BatchAction = "archive" | "activate" | "pause" | "delete" | "move" | "tag" | "untag" | "campaign" | "branch" | "client" | "category" | "expiry" | "owner";
 export interface Providers { stripe: boolean; mpesa: boolean }
 
 export class QrApi {
@@ -90,6 +109,20 @@ export class QrApi {
     return (await res.json()) as T;
   }
 
+  /** Generic helpers for endpoints without a dedicated method. */
+  get<T = any>(path: string, query?: Query) { return this.req<T>("GET", path, { query }); }
+  post<T = any>(path: string, body: unknown = {}) { return this.req<T>("POST", path, { body }); }
+  patch<T = any>(path: string, body: unknown) { return this.req<T>("PATCH", path, { body }); }
+  put<T = any>(path: string, body: unknown) { return this.req<T>("PUT", path, { body }); }
+  del<T = any>(path: string) { return this.req<T>("DELETE", path); }
+  async blob(path: string, query?: Query): Promise<Blob> { return (await this.raw("GET", path, { query })).blob(); }
+  upload<T = any>(path: string, file: Blob, filename: string, fields: Record<string, string> = {}) {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    form.append("file", file, filename);
+    return this.req<T>("POST", path, { form });
+  }
+
   // ---------- auth ----------
   register(b: { email: string; password: string; name: string; orgName?: string }) { return this.req<AuthResult>("POST", "/auth/register", { body: b }); }
   login(email: string, password: string) { return this.req<AuthResult>("POST", "/auth/login", { body: { email, password } }); }
@@ -106,17 +139,21 @@ export class QrApi {
   createOrg(name: string) { return this.req<{ id: string }>("POST", "/orgs", { body: { name } }); }
   org() { return this.req<OrgDetails>("GET", "/org"); }
   renameOrg(name: string) { return this.req<{ ok: true }>("PATCH", "/org", { body: { name } }); }
+  updateOrg(b: { name?: string; profile?: Partial<OrgProfile>; branding?: Partial<Branding>; onboarding?: Record<string, boolean> }) { return this.req<{ ok: true }>("PATCH", "/org", { body: b }); }
   deleteOrg(confirm: string) { return this.req<{ ok: true }>("DELETE", "/org", { body: { confirm } }); }
   members() { return this.req<{ items: Member[] }>("GET", "/members"); }
   setMemberRole(userId: string, role: Role) { return this.req<{ ok: true }>("PATCH", `/members/${userId}`, { body: { role } }); }
+  setMemberAccess(userId: string, b: { scopeBranchIds?: string[] | null; scopeClientIds?: string[] | null; title?: string | null }) { return this.req<{ ok: true }>("PATCH", `/members/${userId}`, { body: b }); }
   removeMember(userId: string) { return this.req<{ ok: true }>("DELETE", `/members/${userId}`); }
   invitations() { return this.req<{ items: Invitation[] }>("GET", "/invitations"); }
-  invite(email: string, role: Exclude<Role, "owner">) { return this.req<Invitation>("POST", "/invitations", { body: { email, role } }); }
+  invite(email: string, role: Exclude<Role, "owner">, scope: { scopeBranchIds?: string[] | null; scopeClientIds?: string[] | null } = {}) { return this.req<Invitation>("POST", "/invitations", { body: { email, role, ...scope } }); }
   revokeInvitation(id: string) { return this.req<{ ok: true }>("DELETE", `/invitations/${id}`); }
   lookupInvitation(token: string) { return this.req<{ email: string; role: Role; orgName: string }>("GET", "/invitations/lookup", { query: { token } }); }
   acceptInvitation(token: string) { return this.req<{ orgId: string }>("POST", "/invitations/accept", { body: { token } }); }
   apiKeys() { return this.req<{ items: ApiKey[] }>("GET", "/api-keys"); }
-  createApiKey(name: string, role: "editor" | "viewer" = "editor") { return this.req<ApiKey & { key: string }>("POST", "/api-keys", { body: { name, role } }); }
+  createApiKey(name: string, role: "editor" | "viewer" = "editor", opts: { scopes?: ApiScope[]; rateLimitPerMinute?: number; expiresAt?: string | null } = {}) { return this.req<ApiKey & { key: string }>("POST", "/api-keys", { body: { name, role, ...opts } }); }
+  updateApiKey(id: string, b: { name?: string; scopes?: ApiScope[]; rateLimitPerMinute?: number }) { return this.req<ApiKey>("PATCH", `/api-keys/${id}`, { body: b }); }
+  apiUsage() { return this.req<{ monthRequests: number; monthlyQuota: number; days: { date: string; requests: number }[]; byKey: { id: string; name: string; prefix: string; requests: number }[] }>("GET", "/api-keys/usage"); }
   revokeApiKey(id: string) { return this.req<{ ok: true }>("DELETE", `/api-keys/${id}`); }
   auditLogs(page = 1) { return this.req<{ items: AuditLog[] }>("GET", "/audit-logs", { query: { page } }); }
 
@@ -127,7 +164,7 @@ export class QrApi {
   updateQr(id: string, b: UpdateQrBody) { return this.req<QrCode>("PATCH", `/qr/${id}`, { body: b }); }
   deleteQr(id: string) { return this.req<{ ok: true }>("DELETE", `/qr/${id}`); }
   duplicateQr(id: string) { return this.req<QrCode>("POST", `/qr/${id}/duplicate`, { body: {} }); }
-  batchQr(ids: string[], action: "archive" | "activate" | "pause" | "delete" | "move" | "tag", extra: { folderId?: string | null; tag?: string } = {}) {
+  batchQr(ids: string[], action: BatchAction, extra: { folderId?: string | null; tag?: string; campaignId?: string | null; branchId?: string | null; clientId?: string | null; category?: string | null; expiresAt?: string | null; userId?: string } = {}) {
     return this.req<{ affected: number }>("POST", "/qr/batch", { body: { ids, action, ...extra } });
   }
   qrHistory(id: string) { return this.req<{ items: HistoryEntry[] }>("GET", `/qr/${id}/history`); }
@@ -141,7 +178,56 @@ export class QrApi {
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();
   }
-  overview(q: { days?: number; tz?: string } = {}) { return this.req<ScanSummary & { codes: { dynamic: number; static: number; active: number } }>("GET", "/analytics/overview", { query: q }); }
+  facets() { return this.req<{ tags: { name: string; count: number }[]; categories: { name: string; count: number }[] }>("GET", "/qr-facets"); }
+  async exportQr(format: "csv" | "xlsx", q: ListQrQuery = {}): Promise<Blob> { return (await this.raw("GET", "/qr-export", { query: { ...(q as Query), format } })).blob(); }
+  performance(by: "branch" | "campaign" | "product" | "client", q: { days?: number } = {}) { return this.req<{ by: string; items: Performance[] }>("GET", "/analytics/performance", { query: { by, ...q } }); }
+  async report(format: "pdf" | "csv", q: { days?: number; qrId?: string; campaignId?: string; branchId?: string; productId?: string; clientId?: string; tz?: string } = {}): Promise<Blob> {
+    return (await this.raw("GET", "/analytics/report", { query: { format, ...q } })).blob();
+  }
+  overview(q: { days?: number; tz?: string; campaignId?: string; branchId?: string; productId?: string; clientId?: string } = {}) { return this.req<ScanSummary & { codes: { dynamic: number; static: number; active: number }; retentionDays: number }>("GET", "/analytics/overview", { query: q }); }
+
+  // ---------- products, campaigns, branches, clients ----------
+  products(q: { search?: string; status?: string; page?: number; pageSize?: number; category?: string } = {}) { return this.req<Paginated<Product>>("GET", "/products", { query: q }); }
+  product(id: string) { return this.req<Product>("GET", `/products/${id}`); }
+  createProduct(b: Partial<Product>) { return this.req<Product>("POST", "/products", { body: b }); }
+  updateProduct(id: string, b: Partial<Product>) { return this.req<Product>("PATCH", `/products/${id}`, { body: b }); }
+  deleteProduct(id: string) { return this.req<{ ok: true }>("DELETE", `/products/${id}`); }
+  addProductMedia(id: string, file: Blob, filename: string, kind: "image" | "document", label?: string) { return this.upload(`/products/${id}/media`, file, filename, { kind, ...(label ? { label } : {}) }); }
+  removeProductMedia(id: string, mediaId: string) { return this.req<{ ok: true }>("DELETE", `/products/${id}/media/${mediaId}`); }
+  orderProductMedia(id: string, ids: string[]) { return this.req<Product>("POST", `/products/${id}/media/order`, { body: { ids } }); }
+  createProductQr(id: string, b: { name?: string; style?: QrStyleInput } = {}) { return this.req<QrCode>("POST", `/products/${id}/qr`, { body: b }); }
+  uploadFile(file: Blob, filename: string, purpose: "document" | "logo" | "image") { return this.upload<Upload>("/uploads", file, filename, { purpose }); }
+
+  campaigns(q: { status?: string; days?: number } = {}) { return this.req<{ items: Campaign[] }>("GET", "/campaigns", { query: q }); }
+  createCampaign(b: Partial<Campaign>) { return this.req<Campaign>("POST", "/campaigns", { body: b }); }
+  updateCampaign(id: string, b: Partial<Campaign>) { return this.req<Campaign>("PATCH", `/campaigns/${id}`, { body: b }); }
+  deleteCampaign(id: string) { return this.req<{ ok: true }>("DELETE", `/campaigns/${id}`); }
+  campaignReport(id: string, q: { days?: number } = {}) { return this.req<CampaignReport>("GET", `/campaigns/${id}/report`, { query: q }); }
+  compareCampaigns(ids: string[], q: { days?: number } = {}) { return this.req<{ items: (Campaign & { scansPerCode: number; series: { date: string; scans: number }[] })[] }>("GET", "/campaigns-compare", { query: { ids: ids.join(","), ...q } }); }
+
+  branches() { return this.req<{ items: Branch[] }>("GET", "/branches"); }
+  createBranch(b: Partial<Branch>) { return this.req<Branch>("POST", "/branches", { body: b }); }
+  updateBranch(id: string, b: Partial<Branch>) { return this.req<Branch>("PATCH", `/branches/${id}`, { body: b }); }
+  deleteBranch(id: string) { return this.req<{ ok: true }>("DELETE", `/branches/${id}`); }
+  clients() { return this.req<{ items: Client[] }>("GET", "/clients"); }
+  createClient(b: Partial<Client>) { return this.req<Client>("POST", "/clients", { body: b }); }
+  updateClient(id: string, b: Partial<Client>) { return this.req<Client>("PATCH", `/clients/${id}`, { body: b }); }
+  deleteClient(id: string) { return this.req<{ ok: true }>("DELETE", `/clients/${id}`); }
+
+  // ---------- notifications & support ----------
+  notifications(q: { unread?: boolean } = {}) { return this.req<{ items: AppNotification[]; unread: number }>("GET", "/notifications", { query: { unread: q.unread ? "1" : undefined } }); }
+  unreadCount() { return this.req<{ unread: number }>("GET", "/notifications/unread-count"); }
+  markRead(b: { ids?: number[]; all?: boolean }) { return this.req<{ unread: number }>("POST", "/notifications/read", { body: b }); }
+  tickets() { return this.req<{ items: SupportTicket[] }>("GET", "/support/tickets"); }
+  ticket(id: string) { return this.req<SupportTicket>("GET", `/support/tickets/${id}`); }
+  openTicket(b: { subject: string; category: string; body: string }) { return this.req<SupportTicket>("POST", "/support/tickets", { body: b }); }
+  replyTicket(id: string, body: string) { return this.req<{ ok: true }>("POST", `/support/tickets/${id}/messages`, { body: { body } }); }
+
+  // ---------- public site ----------
+  site() { return this.req<SiteInfo>("GET", "/public/site"); }
+  contactSales(b: { name: string; email: string; company?: string; phone?: string; message: string; planInterest?: string }) { return this.req<{ ok: true }>("POST", "/public/sales-leads", { body: b }); }
+  contact(b: { name: string; email: string; subject: string; category?: string; body: string }) { return this.req<{ ok: true; number: number }>("POST", "/public/contact", { body: b }); }
+  reportAbuse(b: { code: string; category: string; details?: string; email?: string }) { return this.req<{ ok: true }>("POST", "/public/abuse-reports", { body: b }); }
 
   folders() { return this.req<{ items: Folder[] }>("GET", "/folders"); }
   createFolder(name: string) { return this.req<Folder>("POST", "/folders", { body: { name } }); }
@@ -164,16 +250,26 @@ export class QrApi {
   bulkJob(id: string) { return this.req<BulkJob & { errors: { row: number; input: any; error: string }[] }>("GET", `/bulk/${id}`); }
   async downloadFile(id: string): Promise<Blob> { return (await this.raw("GET", `/files/${id}/download`)).blob(); }
   async bulkTemplate(): Promise<Blob> { return (await this.raw("GET", "/bulk/template.csv")).blob(); }
+  bulkParse(file: Blob, filename: string) { return this.upload<BulkParse>("/bulk/parse", file, filename); }
+  bulkPreview(uploadId: string, mapping: Record<string, string>, defaultType: QrType = "url") { return this.req<BulkPreview>("POST", "/bulk/preview", { body: { uploadId, mapping, defaultType } }); }
+  bulkFromUpload(uploadId: string, mapping: Record<string, string>, options: BulkOptions, skipRows: number[] = []) { return this.req<BulkJob>("POST", "/bulk", { body: { uploadId, mapping, options, skipRows } }); }
+  async bulkErrorsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/bulk/${id}/errors.csv`)).blob(); }
 
   // ---------- billing ----------
   plans() { return this.req<{ items: Plan[]; providers: Providers }>("GET", "/billing/plans"); }
-  subscription() { return this.req<{ plan: Plan; subscription: Subscription; usage: Usage; providers: Providers }>("GET", "/billing/subscription"); }
-  checkoutStripe(planId: string) { return this.req<{ paymentId: string; url: string }>("POST", "/billing/checkout", { body: { planId, provider: "stripe" } }); }
-  checkoutMpesa(planId: string, phone: string) { return this.req<{ paymentId: string; status: "pending"; message: string }>("POST", "/billing/checkout", { body: { planId, provider: "mpesa", phone } }); }
+  subscription() { return this.req<{ plan: Plan; subscription: Subscription & { pendingPlanName?: string | null }; usage: Usage; providers: Providers }>("GET", "/billing/subscription"); }
+  quote(planId: string, interval: BillingInterval = "month", promoCode?: string, currency: "KES" | "usd" = "KES") { return this.req<Quote>("POST", "/billing/quote", { body: { planId, interval, promoCode, currency } }); }
+  checkoutStripe(planId: string, interval: BillingInterval = "month", promoCode?: string) { return this.req<CheckoutResult>("POST", "/billing/checkout", { body: { planId, provider: "stripe", interval, promoCode } }); }
+  checkoutMpesa(planId: string, phone: string, interval: BillingInterval = "month", promoCode?: string, autoRenew?: boolean) { return this.req<CheckoutResult>("POST", "/billing/checkout", { body: { planId, provider: "mpesa", phone, interval, promoCode, autoRenew } }); }
+  scheduleChange(planId: string, interval: BillingInterval = "month") { return this.req<{ scheduled: true; effectiveAt: string }>("POST", "/billing/change", { body: { planId, interval } }); }
+  resumeSubscription() { return this.req<{ ok: true }>("POST", "/billing/resume", { body: {} }); }
+  setAutoRenew(enabled: boolean, phone?: string) { return this.req<{ ok: true }>("POST", "/billing/auto-renew", { body: { enabled, phone } }); }
   billingPortal() { return this.req<{ url: string }>("POST", "/billing/portal", { body: {} }); }
   cancelSubscription() { return this.req<{ ok: true }>("POST", "/billing/cancel", { body: {} }); }
   payments() { return this.req<{ items: Payment[] }>("GET", "/billing/payments"); }
   payment(id: string) { return this.req<Payment & { failureReason?: string }>("GET", `/billing/payments/${id}`); }
+  invoices() { return this.req<{ items: Invoice[] }>("GET", "/billing/invoices"); }
+  async invoicePdf(id: string): Promise<Blob> { return (await this.raw("GET", `/billing/invoices/${id}/pdf`)).blob(); }
 
   // ---------- platform admin ----------
   admin = {
@@ -182,9 +278,28 @@ export class QrApi {
     updateUser: (id: string, b: { disabled?: boolean; isPlatformAdmin?: boolean }) => this.req<{ ok: true }>("PATCH", `/admin/users/${id}`, { body: b }),
     orgs: (q: { search?: string; page?: number } = {}) => this.req<Paginated<any>>("GET", "/admin/orgs", { query: q }),
     org: (id: string) => this.req<any>("GET", `/admin/orgs/${id}`),
-    setSubscription: (id: string, planId: string, days: number, note?: string) => this.req<{ ok: true }>("POST", `/admin/orgs/${id}/subscription`, { body: { planId, days, note } }),
+    setSubscription: (id: string, planId: string, days: number, note?: string, extra: { interval?: BillingInterval; amountKes?: number } = {}) => this.req<{ ok: true }>("POST", `/admin/orgs/${id}/subscription`, { body: { planId, days, note, ...extra } }),
+    suspendOrg: (id: string, suspended: boolean, reason?: string) => this.req<{ ok: true }>("PATCH", `/admin/orgs/${id}`, { body: { suspended, reason } }),
+    revenue: () => this.req<any>("GET", "/admin/revenue"),
+    volume: () => this.req<any>("GET", "/admin/volume"),
+    subscriptions: (q: { status?: string; planId?: string; page?: number } = {}) => this.req<Paginated<any>>("GET", "/admin/subscriptions", { query: q }),
+    createPlan: (b: Partial<Plan> & { id: string }) => this.req<Plan>("POST", "/admin/plans", { body: b }),
+    refund: (paymentId: string, b: { amount: number; reason: string; recordOnly?: boolean; providerRef?: string }) => this.req<{ ok: true }>("POST", `/admin/payments/${paymentId}/refund`, { body: b }),
+    refunds: () => this.req<{ items: any[] }>("GET", "/admin/refunds"),
+    promotions: () => this.req<{ items: any[] }>("GET", "/admin/promotions"),
+    createPromotion: (b: any) => this.req<any>("POST", "/admin/promotions", { body: b }),
+    updatePromotion: (id: string, b: any) => this.req<any>("PATCH", `/admin/promotions/${id}`, { body: b }),
+    abuseReports: (status?: string) => this.req<{ items: any[] }>("GET", "/admin/abuse-reports", { query: { status } }),
+    handleAbuse: (id: string, b: { status: "reviewing" | "actioned" | "dismissed"; resolution?: string; blockQr?: boolean; unblockQr?: boolean }) => this.req<{ ok: true }>("PATCH", `/admin/abuse-reports/${id}`, { body: b }),
+    tickets: (status?: string) => this.req<{ items: (SupportTicket & { email: string; name: string | null; orgName: string | null })[] }>("GET", "/admin/support/tickets", { query: { status } }),
+    replyTicket: (id: string, body: string, status: string) => this.req<{ ok: true }>("POST", `/admin/support/tickets/${id}/reply`, { body: { body, status } }),
+    leads: () => this.req<{ items: any[] }>("GET", "/admin/sales-leads"),
+    updateLead: (id: string, status: string) => this.req<{ ok: true }>("PATCH", `/admin/sales-leads/${id}`, { body: { status } }),
+    settings: () => this.req<Record<string, any>>("GET", "/admin/settings"),
+    saveSetting: (key: string, value: unknown) => this.req<{ ok: true }>("PUT", `/admin/settings/${key}`, { body: value }),
+    health: () => this.req<any>("GET", "/admin/health"),
     plans: () => this.req<{ items: Plan[] }>("GET", "/admin/plans"),
-    updatePlan: (id: string, b: Partial<Pick<Plan, "name" | "description" | "priceUsdCents" | "priceKes" | "isActive" | "limits">>) => this.req<Plan>("PATCH", `/admin/plans/${id}`, { body: b }),
+    updatePlan: (id: string, b: Partial<Omit<Plan, "limits">> & { limits?: Partial<PlanLimits> }) => this.req<Plan>("PATCH", `/admin/plans/${id}`, { body: b }),
     payments: (q: { status?: string; page?: number } = {}) => this.req<Paginated<any>>("GET", "/admin/payments", { query: q }),
     qr: (q: { search?: string; page?: number } = {}) => this.req<Paginated<any>>("GET", "/admin/qr", { query: q }),
     blockQr: (id: string, blocked: boolean, reason?: string) => this.req<{ ok: true }>("PATCH", `/admin/qr/${id}`, { body: { blocked, reason } }),

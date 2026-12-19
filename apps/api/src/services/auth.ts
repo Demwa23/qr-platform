@@ -20,7 +20,10 @@ export function mapUser(r: any): User {
 }
 
 export function mapOrg(r: any): Organization {
-  return { id: r.id, name: r.name, slug: r.slug, role: r.role, planId: r.plan_id ?? "free", createdAt: new Date(r.created_at).toISOString() };
+  return {
+    id: r.id, name: r.name, slug: r.slug, role: r.role, planId: r.plan_id ?? "free", createdAt: new Date(r.created_at).toISOString(),
+    scopeBranchIds: r.scope_branch_ids ?? null, scopeClientIds: r.scope_client_ids ?? null, ...(r.suspended_at ? { suspended: true } : {}),
+  };
 }
 
 export interface TokenPair { accessToken: string; refreshToken: string; expiresIn: number }
@@ -180,7 +183,7 @@ export async function getMe(userId: string) {
     const u = await one(db, `SELECT * FROM users WHERE id=$1`, [userId]);
     const orgs = await many(
       db,
-      `SELECT o.*, m.role, coalesce(CASE WHEN s.status IN ('active','trialing','past_due') THEN s.plan_id END, 'free') AS plan_id
+      `SELECT o.*, m.role, m.scope_branch_ids, m.scope_client_ids, coalesce(CASE WHEN s.status IN ('active','trialing','past_due') THEN s.plan_id END, 'free') AS plan_id
        FROM memberships m JOIN organizations o ON o.id = m.org_id
        LEFT JOIN subscriptions s ON s.org_id = o.id
        WHERE m.user_id=$1 ORDER BY o.created_at`,
