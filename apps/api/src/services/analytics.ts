@@ -89,11 +89,23 @@ export function parseRange(q: { from?: string; to?: string; days?: string | numb
 }
 
 /** Aggregate scans for an org (and optionally a single code). RLS also restricts rows to the org. */
+const knownZones = new Map<string, boolean>();
+/** Only time zones Postgres knows (an unknown one would make the query fail); falls back to UTC. */
+async function validTimeZone(db: Db, tz: string): Promise<string> {
+  if (tz === "UTC" || !/^[A-Za-z0-9_+\-]+(\/[A-Za-z0-9_+\-]+)*$/.test(tz) || tz.length > 64) return "UTC";
+  let ok = knownZones.get(tz);
+  if (ok === undefined) {
+    ok = !!(await one(db, "SELECT 1 AS ok FROM pg_timezone_names WHERE name = $1", [tz]));
+    if (knownZones.size < 1000) knownZones.set(tz, ok);
+  }
+  return ok ? tz : "UTC";
+}
+
 export async function summary(db: Db, orgId: string, range: Range, qrId?: string, tz = "UTC"): Promise<ScanSummary> {
   const params: unknown[] = [orgId, range.from, range.to];
   let filter = "org_id = $1 AND scanned_at >= $2 AND scanned_at <= $3";
   if (qrId) { params.push(qrId); filter += ` AND qr_id = $${params.length}`; }
-  const safeTz = /^[A-Za-z_]+(\/[A-Za-z_+-]+)*$|^UTC$/.test(tz) ? tz : "UTC";
+  const safeTz = await validTimeZone(db, tz);
   const base = [...params];
   params.push(safeTz);
   const tzP = `$${params.length}`;

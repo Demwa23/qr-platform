@@ -188,3 +188,52 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useToast = () => useContext(ToastCtx);
+
+// ---------- in-app confirm / prompt dialogs (replace window.confirm / window.prompt) ----------
+type DialogReq =
+  | { kind: "confirm"; title: string; message: ReactNode; confirmLabel?: string; danger?: boolean; resolve: (v: boolean) => void }
+  | { kind: "prompt"; title: string; label: string; initial?: string; confirmLabel?: string; maxLength?: number; resolve: (v: string | null) => void };
+
+interface DialogApi {
+  confirm: (o: { title: string; message: ReactNode; confirmLabel?: string; danger?: boolean }) => Promise<boolean>;
+  prompt: (o: { title: string; label: string; initial?: string; confirmLabel?: string; maxLength?: number }) => Promise<string | null>;
+}
+const DialogCtx = createContext<DialogApi | null>(null);
+
+export function DialogProvider({ children }: { children: ReactNode }) {
+  const [req, setReq] = useState<DialogReq | null>(null);
+  const [value, setValue] = useState("");
+  const api = useMemo<DialogApi>(() => ({
+    confirm: (o) => new Promise<boolean>((resolve) => setReq({ kind: "confirm", ...o, resolve })),
+    prompt: (o) => new Promise<string | null>((resolve) => { setValue(o.initial ?? ""); setReq({ kind: "prompt", ...o, resolve }); }),
+  }), []);
+  const close = useCallback(() => {
+    setReq((r) => { if (r) r.kind === "confirm" ? r.resolve(false) : r.resolve(null); return null; });
+  }, []);
+  const ok = () => {
+    if (!req) return;
+    if (req.kind === "confirm") req.resolve(true);
+    else { if (!value.trim()) return; req.resolve(value.trim()); }
+    setReq(null);
+  };
+  return (
+    <DialogCtx.Provider value={api}>
+      {children}
+      <Modal open={!!req} onClose={close} title={req?.title ?? ""}
+        footer={<><Button variant="secondary" onClick={close}>Cancel</Button><Button variant={req?.kind === "confirm" && req.danger ? "danger" : "primary"} onClick={ok} disabled={req?.kind === "prompt" && !value.trim()}>{req?.confirmLabel ?? "OK"}</Button></>}>
+        {req?.kind === "confirm" && <div className="text-sm text-slate-700">{req.message}</div>}
+        {req?.kind === "prompt" && (
+          <form onSubmit={(e) => { e.preventDefault(); ok(); }}>
+            <Field label={req.label}><Input autoFocus value={value} maxLength={req.maxLength ?? 200} onChange={(e) => setValue(e.target.value)} /></Field>
+          </form>
+        )}
+      </Modal>
+    </DialogCtx.Provider>
+  );
+}
+
+export function useDialog(): DialogApi {
+  const v = useContext(DialogCtx);
+  if (!v) throw new Error("useDialog outside DialogProvider");
+  return v;
+}

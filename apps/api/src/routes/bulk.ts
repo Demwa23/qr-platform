@@ -72,7 +72,7 @@ export async function bulkRoutes(app: FastifyInstance) {
     const file = await ctx.tx((db) => one(db, `SELECT * FROM files WHERE id=$1 AND org_id=$2`, [id, ctx.orgId]));
     if (!file) throw notFound("File");
     const data = await storage.get(file.storage_key);
-    return reply.type(file.mime).header("Content-Disposition", `attachment; filename="${file.filename.replace(/"/g, "")}"`).header("Cache-Control", "private, no-store").send(data);
+    return reply.type(file.mime).header("Content-Disposition", `attachment; filename="${file.filename.replace(/[^\w.\- ]+/g, "_")}"`).header("Cache-Control", "private, no-store").send(data);
   });
 
   /** CSV template listing every supported column. */

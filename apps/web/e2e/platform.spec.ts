@@ -123,3 +123,33 @@ test("scanner reads a QR image", async ({ page }) => {
   await expect(page.getByText(list.items[0].shortUrl)).toBeVisible();
   await expect(page.getByText("This is your code")).toBeVisible();
 });
+
+test("folders and tags use in-app dialogs", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/codes");
+  const folder = `E2E folder ${Date.now()}`;
+  await page.getByRole("button", { name: "Folders" }).click();
+  await page.getByPlaceholder("New folder name").fill(folder);
+  await page.getByPlaceholder("New folder name").press("Enter");
+  const row = page.locator("li, tr, div").filter({ hasText: folder }).last();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Rename" }).click();
+  const rename = page.getByRole("dialog", { name: "Rename folder" });
+  await rename.getByLabel("Folder name").fill(`${folder} renamed`);
+  await rename.getByRole("button", { name: "Rename" }).click();
+  const renamed = page.locator("li, tr, div").filter({ hasText: `${folder} renamed` }).last();
+  await expect(renamed).toBeVisible();
+  await renamed.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: "Delete folder" }).getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByText(`${folder} renamed`)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Tag the first code via the batch bar.
+  const tag = `t${Date.now() % 100000}`;
+  await page.getByRole("checkbox").nth(1).check();
+  await page.getByRole("button", { name: "Add tag…" }).click();
+  const dlg = page.getByRole("dialog", { name: "Add tag" });
+  await dlg.getByLabel("Tag").fill(tag);
+  await dlg.getByRole("button", { name: "Add tag" }).click();
+  await expect(page.getByText(tag).first()).toBeVisible();
+});

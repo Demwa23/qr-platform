@@ -3,13 +3,14 @@ import { Link, useSearchParams } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { QR_TYPE_LABELS, QR_TYPES, summarizeContent, type QrKind, type QrStatus, type QrType } from "@qr/shared";
 import { api, useSession } from "../lib/session";
-import { Badge, Button, Card, Confirm, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, QrPreview, Select, useToast } from "../components/ui";
+import { Badge, Button, Card, Confirm, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, QrPreview, Select, useDialog, useToast } from "../components/ui";
 import { errorMessage, fmtDate, fmtNum } from "../lib/util";
 
 export default function Codes() {
   const s = useSession();
   const qc = useQueryClient();
   const toast = useToast();
+  const dialog = useDialog();
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get("search") ?? "");
   const filters = {
@@ -82,7 +83,7 @@ export default function Codes() {
               <Button variant="secondary" onClick={() => batch.mutate({ action: "pause" })}>Pause</Button>
               <Button variant="secondary" onClick={() => batch.mutate({ action: "archive" })}>Archive</Button>
               <Button variant="secondary" onClick={() => setMoveOpen(true)}>Move…</Button>
-              <Button variant="secondary" onClick={() => { const tag = prompt("Tag to add"); if (tag?.trim()) batch.mutate({ action: "tag", tag: tag.trim() }); }}>Add tag…</Button>
+              <Button variant="secondary" onClick={async () => { const tag = await dialog.prompt({ title: "Add tag", label: "Tag", confirmLabel: "Add tag", maxLength: 40 }); if (tag?.trim()) batch.mutate({ action: "tag", tag: tag.trim() }); }}>Add tag…</Button>
             </>}
             {s.can("qr:delete") && <Button variant="danger" onClick={() => setConfirmDelete(true)}>Delete</Button>}
           </div>
@@ -149,6 +150,7 @@ function FoldersModal({ open, onClose }: { open: boolean; onClose: () => void })
   const s = useSession();
   const qc = useQueryClient();
   const toast = useToast();
+  const dialog = useDialog();
   const folders = useQuery({ queryKey: ["folders", s.org?.id], queryFn: () => api.folders(), enabled: open });
   const [name, setName] = useState("");
   const refresh = () => qc.invalidateQueries({ queryKey: ["folders"] });
@@ -167,8 +169,8 @@ function FoldersModal({ open, onClose }: { open: boolean; onClose: () => void })
             <li key={f.id} className="flex items-center justify-between py-2 text-sm">
               <span>{f.name} <span className="text-slate-400">· {f.qrCount}</span></span>
               {s.can("qr:write") && <span className="flex gap-1">
-                <Button variant="ghost" onClick={() => { const n = prompt("Rename folder", f.name); if (n?.trim()) run(() => api.renameFolder(f.id, n.trim()), "Renamed"); }}>Rename</Button>
-                <Button variant="ghost" onClick={() => confirm(`Delete folder "${f.name}"? Codes inside are kept.`) && run(() => api.deleteFolder(f.id), "Folder deleted")}>Delete</Button>
+                <Button variant="ghost" onClick={async () => { const n = await dialog.prompt({ title: "Rename folder", label: "Folder name", initial: f.name, confirmLabel: "Rename", maxLength: 100 }); if (n?.trim()) run(() => api.renameFolder(f.id, n.trim()), "Renamed"); }}>Rename</Button>
+                <Button variant="ghost" onClick={async () => (await dialog.confirm({ title: "Delete folder", message: `Delete folder "${f.name}"? Codes inside are kept.`, confirmLabel: "Delete", danger: true })) && run(() => api.deleteFolder(f.id), "Folder deleted")}>Delete</Button>
               </span>}
             </li>
           ))}

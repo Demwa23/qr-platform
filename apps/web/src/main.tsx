@@ -5,13 +5,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiRequestError } from "@qr/shared";
 import "./index.css";
 import { SessionProvider } from "./lib/session";
-import { Loading, ToastProvider } from "./components/ui";
+import { DialogProvider, Loading, ToastProvider } from "./components/ui";
 import { AppLayout, RequireAuth, RequireAdmin, GuestOnly } from "./components/Layout";
 import { Login, Register, ForgotPassword, ResetPassword, VerifyEmail, AcceptInvite } from "./pages/Auth";
-import Dashboard from "./pages/Dashboard";
-import Codes from "./pages/Codes";
-import CreateCode from "./pages/CreateCode";
-import CodeDetail from "./pages/CodeDetail";
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Codes = lazy(() => import("./pages/Codes"));
+const CreateCode = lazy(() => import("./pages/CreateCode"));
+const CodeDetail = lazy(() => import("./pages/CodeDetail"));
 
 const Bulk = lazy(() => import("./pages/Bulk"));
 const Analytics = lazy(() => import("./pages/Analytics"));
@@ -36,7 +36,7 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ToastProvider>
+      <ToastProvider><DialogProvider>
         <SessionProvider>
           <BrowserRouter>
             <Suspense fallback={<Loading />}>
@@ -73,7 +73,7 @@ createRoot(document.getElementById("root")!).render(
             </Suspense>
           </BrowserRouter>
         </SessionProvider>
-      </ToastProvider>
+      </DialogProvider></ToastProvider>
     </QueryClientProvider>
   </StrictMode>,
 );

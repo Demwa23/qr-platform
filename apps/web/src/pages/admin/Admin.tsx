@@ -3,7 +3,7 @@ import { NavLink, Route, Routes } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Plan, PlanLimits } from "@qr/shared";
 import { api, useSession } from "../../lib/session";
-import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, Stat, useToast } from "../../components/ui";
+import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, Stat, useDialog, useToast } from "../../components/ui";
 import { BarList } from "../../components/Charts";
 import { errorMessage, fmtDate, fmtDateTime, fmtMoney, fmtNum } from "../../lib/util";
 
@@ -69,6 +69,7 @@ function Users() {
   const me = useSession();
   const qc = useQueryClient();
   const toast = useToast();
+  const dialog = useDialog();
   const q = useQuery({ queryKey: ["admin", "users", sp.search, sp.page], queryFn: () => api.admin.users({ search: sp.search, page: sp.page }), placeholderData: keepPreviousData });
   const upd = useMutation({ mutationFn: (v: { id: string; b: { disabled?: boolean; isPlatformAdmin?: boolean } }) => api.admin.updateUser(v.id, v.b), onSuccess: () => { toast("User updated"); qc.invalidateQueries({ queryKey: ["admin", "users"] }); }, onError: (e) => toast(errorMessage(e), "error") });
   return (
@@ -87,7 +88,7 @@ function Users() {
                   <td className="whitespace-nowrap py-2 text-right">
                     {u.id !== me.user?.id && <>
                       <Button variant="ghost" onClick={() => upd.mutate({ id: u.id, b: { disabled: !u.disabledAt } })}>{u.disabledAt ? "Enable" : "Disable"}</Button>
-                      <Button variant="ghost" onClick={() => confirm(u.isPlatformAdmin ? `Remove admin rights from ${u.email}?` : `Make ${u.email} a platform admin?`) && upd.mutate({ id: u.id, b: { isPlatformAdmin: !u.isPlatformAdmin } })}>{u.isPlatformAdmin ? "Revoke admin" : "Make admin"}</Button>
+                      <Button variant="ghost" onClick={async () => (await dialog.confirm({ title: u.isPlatformAdmin ? "Revoke admin" : "Make admin", message: u.isPlatformAdmin ? `Remove admin rights from ${u.email}?` : `Make ${u.email} a platform admin? They will see every workspace.`, danger: !u.isPlatformAdmin, confirmLabel: u.isPlatformAdmin ? "Revoke" : "Make admin" })) && upd.mutate({ id: u.id, b: { isPlatformAdmin: !u.isPlatformAdmin } })}>{u.isPlatformAdmin ? "Revoke admin" : "Make admin"}</Button>
                     </>}
                   </td>
                 </tr>
@@ -241,6 +242,7 @@ function Codes() {
   const sp = useSearchPage();
   const qc = useQueryClient();
   const toast = useToast();
+  const dialog = useDialog();
   const q = useQuery({ queryKey: ["admin", "qr", sp.search, sp.page], queryFn: () => api.admin.qr({ search: sp.search, page: sp.page }), placeholderData: keepPreviousData });
   const block = useMutation({
     mutationFn: (v: { id: string; blocked: boolean; reason?: string }) => api.admin.blockQr(v.id, v.blocked, v.reason),
@@ -262,7 +264,7 @@ function Codes() {
                   <td>{c.blocked ? <Badge tone="red">blocked</Badge> : <Badge tone={c.status === "active" ? "green" : "amber"}>{c.status}</Badge>}</td>
                   <td className="text-right">{c.blocked
                     ? <Button variant="ghost" onClick={() => block.mutate({ id: c.id, blocked: false })}>Unblock</Button>
-                    : <Button variant="ghost" onClick={() => { const reason = prompt("Reason for blocking (shown to the owner)", "Violates the acceptable use policy"); if (reason !== null) block.mutate({ id: c.id, blocked: true, reason }); }}>Block</Button>}</td>
+                    : <Button variant="ghost" onClick={async () => { const reason = await dialog.prompt({ title: "Block QR code", label: "Reason (shown to the owner)", initial: "Violates the acceptable use policy", confirmLabel: "Block", maxLength: 500 }); if (reason !== null) block.mutate({ id: c.id, blocked: true, reason }); }}>Block</Button>}</td>
                 </tr>
               ))}
             </tbody>

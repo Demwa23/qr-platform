@@ -70,4 +70,13 @@ describe("scan analytics", () => {
     expect(geo.statusCode).toBe(302);
     expect(geo.headers.location).toContain("query=1.5,2.5");
   });
+
+  it("accepts real IANA time zones and falls back to UTC for unknown ones instead of failing", async () => {
+    const u = await registerUser();
+    for (const tz of ["Africa/Nairobi", "America/Argentina/Buenos_Aires", "Etc/GMT+3", "Foo/Bar", "'; DROP TABLE x; --"]) {
+      const r = await api(u, "GET", `/analytics/overview?days=7&tz=${encodeURIComponent(tz)}`);
+      expect(r.statusCode, tz).toBe(200);
+      expect(r.json().series.length).toBeGreaterThanOrEqual(7);
+    }
+  });
 });

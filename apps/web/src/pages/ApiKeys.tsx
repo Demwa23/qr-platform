@@ -2,13 +2,14 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, useSession } from "../lib/session";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, PageHeader, Select, useToast } from "../components/ui";
+import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, PageHeader, Select, useDialog, useToast } from "../components/ui";
 import { errorMessage, fmtDate, fmtDateTime } from "../lib/util";
 
 export default function ApiKeys() {
   const s = useSession();
   const qc = useQueryClient();
   const toast = useToast();
+  const dialog = useDialog();
   const sub = useQuery({ queryKey: ["subscription", s.org?.id], queryFn: () => api.subscription() });
   const keys = useQuery({ queryKey: ["apikeys", s.org?.id], queryFn: () => api.apiKeys() });
   const [name, setName] = useState("");
@@ -42,7 +43,7 @@ export default function ApiKeys() {
                 {keys.data.items.map((k) => (
                   <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                     <div><b>{k.name}</b> <Badge>{k.role === "editor" ? "read & write" : "read only"}</Badge><div className="text-slate-500"><code>{k.prefix}…</code> · created {fmtDate(k.createdAt)} · last used {k.lastUsedAt ? fmtDateTime(k.lastUsedAt) : "never"}</div></div>
-                    <Button variant="ghost" onClick={async () => { if (!confirm(`Revoke "${k.name}"? Integrations using it will stop working.`)) return; try { await api.revokeApiKey(k.id); qc.invalidateQueries({ queryKey: ["apikeys"] }); toast("Key revoked"); } catch (e) { toast(errorMessage(e), "error"); } }}>Revoke</Button>
+                    <Button variant="ghost" onClick={async () => { if (!(await dialog.confirm({ title: "Revoke API key", message: `Revoke "${k.name}"? Integrations using it will stop working.`, confirmLabel: "Revoke", danger: true }))) return; try { await api.revokeApiKey(k.id); qc.invalidateQueries({ queryKey: ["apikeys"] }); toast("Key revoked"); } catch (e) { toast(errorMessage(e), "error"); } }}>Revoke</Button>
                   </li>
                 ))}
               </ul>
