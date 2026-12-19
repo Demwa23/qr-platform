@@ -12,7 +12,7 @@ async function login(page: Page, email: string, password: string) {
   await expect(page.getByRole("heading", { name: /Welcome back/ })).toBeVisible();
 }
 
-test("sign up, create a dynamic code, download it and change where it points", async ({ page, request }) => {
+test("sign up on Free, create a dynamic code, download it; editing the destination needs an upgrade", async ({ page, request }) => {
   const email = `e2e-${Date.now()}@example.com`;
   await page.goto("/register");
   await page.getByLabel("Your name").fill("E2E Tester");
@@ -32,7 +32,7 @@ test("sign up, create a dynamic code, download it and change where it points", a
 
   const shortUrl = (await page.locator("code").first().textContent())!.trim();
   expect(shortUrl).toMatch(/\/r\/[0-9A-Za-z]{7}$/);
-  let r = await request.get(shortUrl.replace(/^https?:\/\/[^/]+/, API), { maxRedirects: 0 });
+  const r = await request.get(shortUrl.replace(/^https?:\/\/[^/]+/, API), { maxRedirects: 0 });
   expect(r.status()).toBe(302);
   expect(r.headers()["location"]).toBe("https://first.example.com/");
 
@@ -41,16 +41,47 @@ test("sign up, create a dynamic code, download it and change where it points", a
   const file = await download.path();
   expect(fs.readFileSync(file!).subarray(1, 4).toString()).toBe("PNG");
 
+  // Free plan: the code works and is tracked, but changing where it points is a paid feature.
+  await expect(page.getByText("Changing a dynamic code's destination needs the Starter plan or higher")).toBeVisible();
+  await expect(page.getByLabel("Website URL")).toBeDisabled();
+  await page.getByRole("tab", { name: "Analytics" }).click();
+  await expect(page.getByText("Unique visitors")).toBeVisible();
+  await expect(page.getByText("See where, when and on what your codes are scanned")).toBeVisible();
+});
+
+test("paid plan: change where a dynamic code points, with history", async ({ page, request }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/codes/new");
+  await page.getByLabel("Website URL").fill("https://first.example.com/");
+  await page.getByLabel("Name").fill(`Poster ${Date.now()}`);
+  await page.getByRole("button", { name: "Next: design →" }).click();
+  await page.getByRole("button", { name: "Create QR code" }).click();
+  const shortUrl = (await page.locator("code").first().textContent())!.trim();
   await page.getByLabel("Website URL").fill("https://second.example.com/");
   await page.getByRole("button", { name: "Update destination" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
-  r = await request.get(shortUrl.replace(/^https?:\/\/[^/]+/, API), { maxRedirects: 0 });
+  const r = await request.get(shortUrl.replace(/^https?:\/\/[^/]+/, API), { maxRedirects: 0 });
   expect(r.headers()["location"]).toBe("https://second.example.com/");
-
   await page.getByRole("tab", { name: "Change history" }).click();
   await expect(page.getByText("https://second.example.com/")).toBeVisible();
-  await page.getByRole("tab", { name: "Analytics" }).click();
-  await expect(page.getByText("Unique visitors")).toBeVisible();
+});
+
+test("visitors see the marketing site and pricing in KES", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("QR codes that");
+  await expect(page.getByRole("link", { name: "Create Your First QR Code", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Pricing" }).first().click();
+  await expect(page).toHaveTitle(/Pricing · QR Nexus/);
+  await expect(page.getByText("KSh 499").first()).toBeVisible();
+  await expect(page.getByText("KSh 1,499").first()).toBeVisible();
+  await page.getByRole("button", { name: /Annual/ }).click();
+  await expect(page.getByText("KSh 4,990").first()).toBeVisible();
+  await page.goto("/contact?topic=sales");
+  await page.getByLabel("Your name").fill("Jane Buyer");
+  await page.getByLabel("Email").fill(`lead-${Date.now()}@example.com`);
+  await page.getByLabel("Message").fill("We have 40 branches and need white-label codes.");
+  await page.getByRole("button", { name: "Contact Sales" }).click();
+  await expect(page.getByText("Our sales team will contact you")).toBeVisible();
 });
 
 test("static Wi-Fi code with live studio preview", async ({ page }) => {
@@ -83,9 +114,16 @@ test("code list search and filters", async ({ page }) => {
 test("bulk generation from CSV", async ({ page }) => {
   await login(page, DEMO.email, DEMO.password);
   await page.goto("/bulk");
-  await page.getByLabel("CSV file").setInputFiles({ name: "codes.csv", mimeType: "text/csv", buffer: Buffer.from("name,url\nFlyer A,https://a.example.com\nFlyer B,https://b.example.com\n") });
+  // Upload → match columns (auto-suggested from headers) → check rows (one invalid, one duplicate) → generate.
+  await page.getByLabel("Spreadsheet file").setInputFiles({ name: "codes.csv", mimeType: "text/csv", buffer: Buffer.from("Title,Link\nFlyer A,https://a.example.com\nFlyer B,https://b.example.com\nBroken,not a url\nFlyer A again,https://a.example.com\n") });
+  await expect(page.getByText("4 rows found")).toBeVisible();
+  await page.getByLabel("Column for url").selectOption("Link");
+  await page.getByLabel("Column for name").selectOption("Title");
+  await page.getByRole("button", { name: "Check rows" }).click();
+  await expect(page.getByText("Skip 1 invalid row(s)")).toBeVisible();
+  await expect(page.getByText("Skip 1 duplicate row(s)")).toBeVisible();
   await page.getByLabel("Code type").selectOption("static");
-  await page.getByRole("button", { name: "Generate codes" }).click();
+  await page.getByRole("button", { name: "Generate 2 code(s)" }).click();
   await expect(page.getByText("Bulk job started")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download ZIP" }).first()).toBeVisible({ timeout: 30_000 });
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download ZIP" }).first().click()]);
@@ -98,16 +136,22 @@ test("analytics, billing, team and admin pages load real data", async ({ page })
   await expect(page.getByText("Scans over time")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Countries" })).toBeVisible();
   await page.goto("/billing");
-  await expect(page.getByText("Current plan")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Business" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Current plan" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Business", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Invoices & receipts" })).toBeVisible();
   await page.goto("/team");
   await expect(page.getByText(DEMO.email).first()).toBeVisible();
   await page.goto("/admin");
   await expect(page.getByText("Workspaces").first()).toBeVisible();
   await page.getByRole("link", { name: "Users" }).click();
   await expect(page.getByRole("cell", { name: DEMO.email })).toBeVisible();
-  await page.getByRole("link", { name: "Plans" }).click();
-  await expect(page.getByText("Price (KES / 30 days)").first()).toBeVisible();
+  await page.getByRole("link", { name: "Plans & limits" }).click();
+  await page.getByRole("button", { name: "Edit" }).first().click();
+  await expect(page.getByText("KES / month").first()).toBeVisible();
+  await page.getByRole("link", { name: "Revenue & growth" }).click();
+  await expect(page.getByText("MRR (self-serve)")).toBeVisible();
+  await page.getByRole("link", { name: "Health" }).click();
+  await expect(page.getByText("M-Pesa Daraja")).toBeVisible();
 });
 
 test("scanner reads a QR image", async ({ page }) => {

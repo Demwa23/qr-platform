@@ -87,6 +87,7 @@ function NewOrgModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 
 export function AppLayout() {
   const s = useSession();
+  const loc = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [newOrg, setNewOrg] = useState(false);
@@ -132,7 +133,7 @@ export function AppLayout() {
         <span className="font-semibold">{s.org?.name}</span>
         {s.org && <Link to="/billing" className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium capitalize text-slate-600 hover:bg-blue-50 hover:text-blue-700">{s.org.planId}</Link>}
         <div className="ml-auto flex items-center gap-1">
-          {s.org && s.can("qr:write") && <Link to="/codes/new" className="hidden sm:block"><Button>+ Create QR code</Button></Link>}
+          {s.org && s.can("qr:write") && loc.pathname !== "/codes/new" && <Link to="/codes/new" className="hidden sm:block"><Button>+ Create QR code</Button></Link>}
           <NotificationBell />
         </div>
       </header>

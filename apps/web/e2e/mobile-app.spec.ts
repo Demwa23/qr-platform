@@ -56,4 +56,13 @@ test("mobile app: sign in, create a dynamic code, change destination, redirect f
 
   r = await request.get(`${API}/r/${code}`, { maxRedirects: 0 });
   expect(r.status()).toBe(302);
+
+  // Plan & billing: KES plans, monthly/annual, quote for an upgrade (the demo workspace is on Enterprise).
+  await page.getByRole("tab", { name: /Account/ }).click();
+  await page.getByRole("button", { name: "Plan & billing" }).click();
+  await expect(page.getByText("Annual · 2 months free")).toBeVisible();
+  await expect(page.getByText("KSh 1,499 / month")).toBeVisible();
+  await expect(page.getByText("Invoices & receipts")).toBeVisible();
+  await page.getByText("Annual · 2 months free").click();
+  await expect(page.getByText("KSh 14,990 / year")).toBeVisible();
 });

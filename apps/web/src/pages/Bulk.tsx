@@ -100,7 +100,7 @@ export default function Bulk() {
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {parsed.fields.map((f) => (
                   <Field key={f} label={f}>
-                    <Select value={mapping[f] ?? ""} onChange={(e) => setMapping((m) => { const n = { ...m }; if (e.target.value) n[f] = e.target.value; else delete n[f]; return n; })}>
+                    <Select aria-label={`Column for ${f}`} value={mapping[f] ?? ""} onChange={(e) => setMapping((m) => { const n = { ...m }; if (e.target.value) n[f] = e.target.value; else delete n[f]; return n; })}>
                       <option value="">Not used</option>{parsed.headers.map((h) => <option key={h} value={h}>{h}</option>)}
                     </Select>
                   </Field>
