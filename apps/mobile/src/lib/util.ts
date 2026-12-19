@@ -24,3 +24,14 @@ export async function downloadAndShare(path: string, filename: string, kind: key
 }
 
 export { shortCodeFrom } from "./links";
+
+/** Upload a local file (from the document or image picker) as multipart form data; React Native sends it by uri. */
+export async function uploadNative<T = any>(path: string, file: { uri: string; name: string; mimeType: string }, fields: Record<string, string> = {}): Promise<T> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  form.append("file", { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
+  const res = await fetch(`${API_BASE}/api/v1${path}`, { method: "POST", headers: await authHeaders(), body: form });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiRequestError(res.status, body.error ?? "error", body.message ?? `Upload failed (${res.status})`, body.details);
+  return body as T;
+}

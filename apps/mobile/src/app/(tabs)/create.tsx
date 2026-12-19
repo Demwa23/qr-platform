@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
-import { DEFAULT_PAYLOADS, DEFAULT_STYLE, encodeContent, QR_TYPE_LABELS, QR_TYPES, validatePayload, type QrKind, type QrStyle, type QrType } from "@qr/shared";
+import { DEFAULT_PAYLOADS, DEFAULT_STYLE, DYNAMIC_ONLY_TYPES, encodeContent, QR_TYPE_LABELS, QR_TYPES, validatePayload, type QrKind, type QrStyle, type QrType } from "@qr/shared";
 import { ContentForm, toApiPayload } from "../../components/ContentForm";
 import { Studio } from "../../components/Studio";
 import { Button, Card, Chip, ErrorBox, Field, Input, QrPreview, s } from "../../components/ui";
@@ -32,7 +32,7 @@ export default function Create() {
     try { return encodeContent(type, apiPayload); } catch { return ""; }
   }, [kind, valid, type, apiPayload]);
 
-  const pickType = (t: QrType) => { setType(t); setPayload({ ...DEFAULT_PAYLOADS[t] }); setShowErrors(false); };
+  const pickType = (t: QrType) => { setType(t); setPayload({ ...DEFAULT_PAYLOADS[t] }); setShowErrors(false); if (DYNAMIC_ONLY_TYPES.includes(t)) setKind("dynamic"); };
   const reset = () => { setStep(1); setName(""); pickType("url"); setStyle(DEFAULT_STYLE); setError(null); };
 
   const next = () => {
@@ -76,7 +76,7 @@ export default function Create() {
               <Field label="Kind">
                 <View style={s.wrap}>
                   <Chip label="Dynamic (editable, tracked)" active={kind === "dynamic"} onPress={() => setKind("dynamic")} />
-                  <Chip label="Static" active={kind === "static"} onPress={() => setKind("static")} />
+                  {!DYNAMIC_ONLY_TYPES.includes(type) && <Chip label="Static" active={kind === "static"} onPress={() => setKind("static")} />}
                 </View>
               </Field>
               {limits && sub.data && kind === "dynamic" && limits.maxDynamicQr >= 0 && (

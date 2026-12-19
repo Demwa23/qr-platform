@@ -6,7 +6,10 @@ import { api, useSession } from "../lib/session";
 import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, PageHeader, QrPreview, Select, Stat, useToast } from "../components/ui";
 import { ContentForm, validatePayload } from "../components/ContentForm";
 import { Studio } from "../components/Studio";
-import { AnalyticsPanels, ScanTrend } from "../components/Charts";
+import { ScanTrend } from "../components/Charts";
+import { AdvancedPanels } from "./Analytics";
+import { OrgRefFields, useOrg, useOrgRefs } from "../components/OrgRefs";
+import { UpgradePrompt } from "../components/Plans";
 import { browserTz, errorMessage, fmtDateTime, fmtNum, saveBlob, slug } from "../lib/util";
 
 type Tab = "overview" | "design" | "analytics" | "history";
@@ -76,6 +79,8 @@ function Downloads({ qr }: { qr: QrCode }) {
   const toast = useToast();
   const [size, setSize] = useState(1024);
   const [busy, setBusy] = useState<string | null>(null);
+  const org = useOrg();
+  const allowed = (org.data?.plan.limits.exportFormats ?? ["png"]) as string[];
   const dl = async (format: "png" | "svg" | "pdf") => {
     setBusy(format);
     try { saveBlob(await api.downloadQr(qr.id, format, size), `${slug(qr.name)}.${format}`); } catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(null); }
@@ -84,7 +89,9 @@ function Downloads({ qr }: { qr: QrCode }) {
     <div className="space-y-3">
       <Field label="PNG size"><Select value={size} onChange={(e) => setSize(Number(e.target.value))}>{[512, 1024, 2048, 4096].map((n) => <option key={n} value={n}>{n} × {n} px</option>)}</Select></Field>
       <div className="grid grid-cols-3 gap-2">
-        {(["png", "svg", "pdf"] as const).map((f) => <Button key={f} variant={f === "png" ? "primary" : "secondary"} loading={busy === f} onClick={() => dl(f)}>{f.toUpperCase()}</Button>)}
+        {(["png", "svg", "pdf"] as const).map((f) => allowed.includes(f)
+          ? <Button key={f} variant={f === "png" ? "primary" : "secondary"} loading={busy === f} onClick={() => dl(f)}>{f.toUpperCase()}</Button>
+          : <Link key={f} to="/billing" title={`${f.toUpperCase()} downloads need a higher plan`}><Button variant="ghost" className="w-full text-slate-400">🔒 {f.toUpperCase()}</Button></Link>)}
       </div>
       <p className="text-xs text-slate-500">SVG and PDF are best for print. Test-scan before printing in volume.</p>
     </div>
@@ -99,7 +106,14 @@ function Overview({ qr }: { qr: QrCode }) {
   const [payload, setPayload] = useState<Record<string, any>>(qr.payload);
   const [meta, setMeta] = useState({ name: qr.name, status: qr.status, folderId: qr.folderId ?? "", tags: qr.tags.join(", "), expiresAt: qr.expiresAt ? qr.expiresAt.slice(0, 10) : "" });
   useEffect(() => { setPayload(qr.payload); setMeta({ name: qr.name, status: qr.status, folderId: qr.folderId ?? "", tags: qr.tags.join(", "), expiresAt: qr.expiresAt ? qr.expiresAt.slice(0, 10) : "" }); }, [qr]);
-  const folders = useQuery({ queryKey: ["folders", s.org?.id], queryFn: () => api.folders() });
+  const org = useOrg();
+  const refs = useOrgRefs();
+  const lim = org.data?.plan.limits;
+  const folders = useQuery({ queryKey: ["folders", s.org?.id], queryFn: () => api.folders(), enabled: !!lim?.folders });
+  const toRefs = (x: QrCode) => ({ campaignId: x.campaignId ?? "", branchId: x.branchId ?? "", clientId: x.clientId ?? "", category: x.category ?? "" });
+  const [orgRefs, setOrgRefs] = useState(toRefs(qr));
+  useEffect(() => setOrgRefs(toRefs(qr)), [qr]);
+  const lockedDestination = qr.kind === "dynamic" && lim && !lim.editableDestinations;
   const errors = useMemo(() => validatePayload(qr.type, payload), [qr.type, payload]);
   const contentChanged = JSON.stringify(payload) !== JSON.stringify(qr.payload);
   const save = useMutation({
@@ -129,13 +143,16 @@ function Overview({ qr }: { qr: QrCode }) {
         )}>
           {qr.kind === "static" && editable && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Static codes encode their content directly. Changing it creates a different image, so codes you already printed will keep the old content.</p>}
           {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">Changes apply to every printed copy immediately. Previous destinations are kept in the change history.</p>}
-          <fieldset disabled={!editable}><ContentForm type={qr.type} value={payload} onChange={setPayload} errors={errors} showErrors={contentChanged} /></fieldset>
+          {lockedDestination && <div className="mb-3"><UpgradePrompt compact title="Changing a dynamic code's destination needs the Starter plan or higher">Your code keeps working and tracking scans. Upgrade to point it somewhere new without reprinting.</UpgradePrompt></div>}
+          <fieldset disabled={!editable || !!lockedDestination}><ContentForm type={qr.type} value={payload} onChange={setPayload} errors={errors} showErrors={contentChanged} /></fieldset>
         </Card>
         <Card title="Settings" actions={editable && (
           <Button loading={save.isPending} onClick={() => save.mutate({
             name: meta.name, status: meta.status, folderId: meta.folderId || null,
             tags: meta.tags.split(",").map((t) => t.trim()).filter(Boolean),
             expiresAt: meta.expiresAt ? new Date(meta.expiresAt + "T23:59:59").toISOString() : null,
+            campaignId: orgRefs.campaignId || null, branchId: orgRefs.branchId || null, clientId: orgRefs.clientId || null, category: orgRefs.category.trim() || null,
+            ...(lim?.folders ? {} : { folderId: undefined }),
           })}>Save settings</Button>
         )}>
           <fieldset disabled={!editable} className="grid gap-4 sm:grid-cols-2">
@@ -143,9 +160,10 @@ function Overview({ qr }: { qr: QrCode }) {
             <Field label="Status" hint={qr.kind === "dynamic" ? "Paused and archived codes stop redirecting." : undefined}>
               <Select value={meta.status} onChange={(e) => setMeta({ ...meta, status: e.target.value as any })}><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></Select>
             </Field>
-            <Field label="Folder"><Select value={meta.folderId} onChange={(e) => setMeta({ ...meta, folderId: e.target.value })}><option value="">No folder</option>{folders.data?.items.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></Field>
+            {lim?.folders && <Field label="Folder"><Select value={meta.folderId} onChange={(e) => setMeta({ ...meta, folderId: e.target.value })}><option value="">No folder</option>{folders.data?.items.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</Select></Field>}
             <Field label="Tags" hint="Comma separated"><Input value={meta.tags} onChange={(e) => setMeta({ ...meta, tags: e.target.value })} /></Field>
             {qr.kind === "dynamic" && <Field label="Expires on (optional)" hint="After this date the code shows an 'expired' page."><Input type="date" value={meta.expiresAt} onChange={(e) => setMeta({ ...meta, expiresAt: e.target.value })} /></Field>}
+            <OrgRefFields refs={refs} value={orgRefs} onChange={setOrgRefs} />
           </fieldset>
         </Card>
       </div>
@@ -182,24 +200,28 @@ function CodeAnalytics({ qr }: { qr: QrCode }) {
   const toast = useToast();
   const [days, setDays] = useState(30);
   const a = useQuery({ queryKey: ["qr", s.org?.id, qr.id, "analytics", days], queryFn: () => api.qrAnalytics(qr.id, { days, tz: browserTz() }) });
+  const org = useOrg();
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-auto" aria-label="Period">
           {[7, 30, 90, 365].map((d) => <option key={d} value={d}>Last {d} days</option>)}
         </Select>
-        <Button variant="secondary" onClick={async () => { try { saveBlob(await api.scansCsv(qr.id, { days }), `${slug(qr.name)}-scans.csv`); } catch (e) { toast(errorMessage(e), "error"); } }}>Export CSV</Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={async () => { try { saveBlob(await api.scansCsv(qr.id, { days }), `${slug(qr.name)}-scans.csv`); } catch (e) { toast(errorMessage(e), "error"); } }}>Export CSV</Button>
+          {org.data?.plan.limits.reports && <Button variant="secondary" onClick={async () => { try { saveBlob(await api.report("pdf", { qrId: qr.id, days, tz: browserTz() }), `${slug(qr.name)}-report.pdf`); } catch (e) { toast(errorMessage(e), "error"); } }}>PDF report</Button>}
+        </div>
       </div>
       {a.isLoading ? <Loading /> : a.error ? <ErrorBox error={a.error} /> : (
         <>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
             <Stat label="Scans" value={fmtNum(a.data!.total)} />
             <Stat label="Unique visitors" value={fmtNum(a.data!.unique)} />
-            <Stat label="Top country" value={a.data!.byCountry[0]?.key ?? "—"} />
+            <Stat label="Top country" value={a.data!.locked ? "🔒" : a.data!.byCountry[0]?.key ?? "—"} />
             <Stat label="Top device" value={a.data!.byDevice[0]?.key ?? "—"} />
           </div>
           <Card title="Scans over time"><ScanTrend data={a.data!.series} /></Card>
-          <AnalyticsPanels s={a.data!} />
+          <AdvancedPanels s={a.data!} />
         </>
       )}
     </div>

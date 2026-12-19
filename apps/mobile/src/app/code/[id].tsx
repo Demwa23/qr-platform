@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Share, Text, View } from "react-native";
 import { can, normalizeStyle, QR_TYPE_LABELS, summarizeContent, validatePayload, type QrCode, type QrStatus, type QrStyle } from "@qr/shared";
 import { Breakdown, ScanBars } from "../../components/Charts";
@@ -30,7 +30,7 @@ export default function CodeDetail() {
           {tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} />)}
         </ScrollView>
         {tab === "overview" && <Overview qr={qr} />}
-        {tab === "content" && <ContentTab qr={qr} />}
+        {tab === "content" && <ContentTab key={qr.updatedAt} qr={qr} />}
         {tab === "design" && <DesignTab qr={qr} />}
         {tab === "analytics" && <AnalyticsTab qr={qr} />}
         {tab === "history" && <HistoryTab qr={qr} />}
@@ -149,7 +149,6 @@ function ContentTab({ qr }: { qr: QrCode }) {
   const [show, setShow] = useState(false);
   const payload = useMemo(() => toApiPayload(qr.type, value), [qr.type, value]);
   const errors = useMemo(() => validatePayload(qr.type, payload), [qr.type, payload]);
-  useEffect(() => { setValue(fromApiPayload(qr.type, qr.payload)); setName(qr.name); }, [qr.updatedAt]);
 
   const submit = () => {
     setShow(true);

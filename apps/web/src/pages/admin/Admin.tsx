@@ -6,8 +6,9 @@ import { api, useSession } from "../../lib/session";
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, Stat, useDialog, useToast } from "../../components/ui";
 import { BarList } from "../../components/Charts";
 import { errorMessage, fmtDate, fmtDateTime, fmtMoney, fmtNum } from "../../lib/util";
+import { Abuse, Health, Leads, Promotions, RefundModal, Refunds, Revenue, SettingsAdmin, Subscriptions, SupportDesk } from "./AdminCommercial";
 
-const tabs = [["", "Overview"], ["users", "Users"], ["orgs", "Workspaces"], ["plans", "Plans"], ["payments", "Payments"], ["codes", "QR codes"], ["domains", "Blocked domains"], ["audit", "Audit log"], ["jobs", "Jobs"]] as const;
+const tabs = [["", "Overview"], ["revenue", "Revenue & growth"], ["users", "Users"], ["orgs", "Workspaces"], ["subscriptions", "Subscriptions"], ["plans", "Plans & limits"], ["payments", "Transactions"], ["refunds", "Refunds"], ["promotions", "Promotions"], ["codes", "QR codes"], ["abuse", "Abuse reports"], ["domains", "Blocked domains"], ["support", "Support"], ["leads", "Sales leads"], ["settings", "Settings"], ["health", "Health"], ["audit", "Audit log"], ["jobs", "Jobs"]] as const;
 
 export default function Admin() {
   return (
@@ -28,6 +29,15 @@ export default function Admin() {
         <Route path="domains" element={<Domains />} />
         <Route path="audit" element={<Audit />} />
         <Route path="jobs" element={<Jobs />} />
+        <Route path="revenue" element={<Revenue />} />
+        <Route path="subscriptions" element={<Subscriptions />} />
+        <Route path="refunds" element={<Refunds />} />
+        <Route path="promotions" element={<Promotions />} />
+        <Route path="abuse" element={<Abuse />} />
+        <Route path="support" element={<SupportDesk />} />
+        <Route path="leads" element={<Leads />} />
+        <Route path="settings" element={<SettingsAdmin />} />
+        <Route path="health" element={<Health />} />
       </Routes>
     </>
   );
@@ -137,11 +147,19 @@ function OrgModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   const toast = useToast();
   const q = useQuery({ queryKey: ["admin", "org", id], queryFn: () => api.admin.org(id!), enabled: !!id });
   const plans = useQuery({ queryKey: ["admin", "plans"], queryFn: () => api.admin.plans() });
-  const [planId, setPlanId] = useState("pro");
+  const [planId, setPlanId] = useState("starter");
   const [days, setDays] = useState(30);
   const [note, setNote] = useState("");
+  const [interval, setInterval_] = useState<"month" | "year">("month");
+  const [amountKes, setAmountKes] = useState(0);
+  const dialog = useDialog();
+  const suspend = useMutation({
+    mutationFn: (v: { suspended: boolean; reason?: string }) => api.admin.suspendOrg(id!, v.suspended, v.reason),
+    onSuccess: (_r, v) => { toast(v.suspended ? "Workspace suspended" : "Suspension lifted"); qc.invalidateQueries({ queryKey: ["admin"] }); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
   const grant = useMutation({
-    mutationFn: () => api.admin.setSubscription(id!, planId, days, note || undefined),
+    mutationFn: () => api.admin.setSubscription(id!, planId, days, note || undefined, { interval, amountKes }),
     onSuccess: () => { toast("Subscription updated"); qc.invalidateQueries({ queryKey: ["admin"] }); },
     onError: (e) => toast(errorMessage(e), "error"),
   });
@@ -157,12 +175,24 @@ function OrgModal({ id, onClose }: { id: string | null; onClose: () => void }) {
           <div><h3 className="mb-1 font-semibold">Members</h3><ul>{d.members.map((m: any) => <li key={m.id}>{m.email} · <Badge>{m.role}</Badge></li>)}</ul></div>
           <div className="rounded-lg border border-slate-200 p-3">
             <h3 className="mb-2 font-semibold">Grant or change plan</h3>
-            <div className="grid gap-3 sm:grid-cols-[1fr_120px_1fr_auto] sm:items-end">
+            <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
               <Field label="Plan"><Select value={planId} onChange={(e) => setPlanId(e.target.value)}>{plans.data?.items.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+              <Field label="Billing"><Select value={interval} onChange={(e) => { const v = e.target.value as "month" | "year"; setInterval_(v); setDays(v === "year" ? 365 : 30); }}><option value="month">Monthly</option><option value="year">Annual</option></Select></Field>
               <Field label="Days"><Input type="number" min={1} max={3650} value={days} onChange={(e) => setDays(Number(e.target.value))} /></Field>
-              <Field label="Note"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. bank transfer ref" /></Field>
+              <Field label="Amount received (KES)" hint="0 for a free grant; >0 creates an invoice"><Input type="number" min={0} value={amountKes} onChange={(e) => setAmountKes(Number(e.target.value))} /></Field>
+              <Field label="Note"><Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="e.g. bank transfer ref" /></Field>
               <Button loading={grant.isPending} onClick={() => grant.mutate()}>Apply</Button>
             </div>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
+            <div>{d.suspended ? <><Badge tone="red">suspended</Badge> <span className="text-slate-600">{d.suspendedReason}</span></> : <span className="text-slate-600">Workspace is active.</span>}</div>
+            {d.suspended
+              ? <Button variant="secondary" loading={suspend.isPending} onClick={() => suspend.mutate({ suspended: false })}>Lift suspension</Button>
+              : <Button variant="danger" loading={suspend.isPending} onClick={async () => { const reason = await dialog.prompt({ title: "Suspend workspace", label: "Reason (sent to the owner)", initial: "Terms of service violation", confirmLabel: "Suspend", maxLength: 300 }); if (reason !== null) suspend.mutate({ suspended: true, reason }); }}>Suspend workspace</Button>}
+          </div>
+          {d.profile && (d.profile.legalName || d.profile.taxPin) && <p className="text-slate-600">{[d.profile.legalName, d.profile.email, d.profile.phone, d.profile.taxPin && `PIN ${d.profile.taxPin}`].filter(Boolean).join(" · ")}</p>}
+          <div><h3 className="mb-1 font-semibold">Invoices</h3>
+            {d.invoices?.length ? <ul>{d.invoices.map((i: any) => <li key={i.id}>{fmtDate(i.issuedAt)} · <span className="font-mono text-xs">{i.number}</span> · {fmtMoney(Number(i.total), i.currency)} · <Badge>{i.status}</Badge></li>)}</ul> : <p className="text-slate-500">None</p>}
           </div>
           <div><h3 className="mb-1 font-semibold">Recent payments</h3>
             {d.payments.length ? <ul>{d.payments.map((p: any) => <li key={p.id}>{fmtDateTime(p.createdAt)} · {p.provider} · {fmtMoney(p.amount, p.currency)} · <Badge tone={p.status === "succeeded" ? "green" : p.status === "failed" ? "red" : "amber"}>{p.status}</Badge></li>)}</ul> : <p className="text-slate-500">None</p>}
@@ -173,60 +203,107 @@ function OrgModal({ id, onClose }: { id: string | null; onClose: () => void }) {
   );
 }
 
+const NUM_LIMITS: [keyof PlanLimits, string, string?][] = [
+  ["maxDynamicQr", "Dynamic codes"], ["maxStaticQr", "Static codes"], ["monthlyScans", "Tracked scans / month"], ["teamMembers", "Team members"],
+  ["maxProducts", "Product pages"], ["maxBranches", "Branches", "0 = off"], ["maxClients", "Agency clients", "0 = off"], ["bulkMaxRows", "Bulk rows per job", "0 = off"],
+  ["analyticsRetentionDays", "Analytics history (days)"], ["apiRequestsPerMonth", "API requests / month"],
+];
+const BOOL_LIMITS: [keyof PlanLimits, string][] = [
+  ["editableDestinations", "Edit dynamic destinations"], ["customLogo", "Logo in codes"], ["folders", "Folders"], ["campaigns", "Campaigns"], ["advancedAnalytics", "Advanced analytics"],
+  ["reports", "PDF/CSV reports"], ["excelImport", "Excel import/export"], ["customBranding", "Custom landing-page branding"], ["removeBranding", "Remove QR Nexus branding"],
+  ["whiteLabel", "White-label clients"], ["apiAccess", "API access"], ["prioritySupport", "Priority support"],
+];
+
 function PlanEditor({ plan }: { plan: Plan }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [p, setP] = useState(plan);
-  const setLimit = (k: keyof PlanLimits, v: number | boolean) => setP({ ...p, limits: { ...p.limits, [k]: v } });
+  const [open, setOpen] = useState(false);
+  const setLimit = (k: keyof PlanLimits, v: unknown) => setP({ ...p, limits: { ...p.limits, [k]: v } });
   const save = useMutation({
-    mutationFn: () => api.admin.updatePlan(p.id, { name: p.name, description: p.description, priceUsdCents: p.priceUsdCents, priceKes: p.priceKes, isActive: p.isActive, limits: p.limits }),
-    onSuccess: () => { toast(`${p.name} saved`); qc.invalidateQueries({ queryKey: ["admin", "plans"] }); qc.invalidateQueries({ queryKey: ["plans"] }); },
+    mutationFn: () => api.admin.updatePlan(p.id, {
+      name: p.name, description: p.description, tagline: p.tagline, highlights: p.highlights.filter((h) => h.trim()), priceUsdCents: p.priceUsdCents, priceKes: p.priceKes,
+      priceUsdCentsAnnual: p.priceUsdCentsAnnual, priceKesAnnual: p.priceKesAnnual, isActive: p.isActive, isPublic: p.isPublic, contactSales: p.contactSales, sortOrder: p.sortOrder, limits: p.limits,
+    }),
+    onSuccess: () => { toast(`${p.name} saved. New limits apply immediately to every workspace on this plan.`); qc.invalidateQueries({ queryKey: ["admin", "plans"] }); qc.invalidateQueries({ queryKey: ["plans"] }); },
     onError: (e) => toast(errorMessage(e), "error"),
   });
-  const num = (k: keyof PlanLimits, label: string) => (
-    <Field label={label} hint="-1 = unlimited"><Input type="number" value={p.limits[k] as number} onChange={(e) => setLimit(k, Number(e.target.value))} /></Field>
-  );
+  const n = (k: keyof Plan, label: string, hint?: string) => <Field label={label} hint={hint}><Input type="number" min={0} value={p[k] as number} onChange={(e) => setP({ ...p, [k]: Number(e.target.value) })} /></Field>;
   return (
-    <Card title={<span className="font-semibold">{plan.name} <code className="text-xs text-slate-400">{plan.id}</code></span>} actions={<Button loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Name"><Input value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} /></Field>
-        <Field label="Price (USD cents / month)"><Input type="number" min={0} value={p.priceUsdCents} onChange={(e) => setP({ ...p, priceUsdCents: Number(e.target.value) })} /></Field>
-        <Field label="Price (KES / 30 days)"><Input type="number" min={0} value={p.priceKes} onChange={(e) => setP({ ...p, priceKes: Number(e.target.value) })} /></Field>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.isActive} onChange={(e) => setP({ ...p, isActive: e.target.checked })} /> Available for purchase</label>
-        <div className="sm:col-span-2 lg:col-span-4"><Field label="Description"><Input value={p.description} onChange={(e) => setP({ ...p, description: e.target.value })} /></Field></div>
-        {num("maxDynamicQr", "Dynamic codes")}{num("maxStaticQr", "Static codes")}{num("monthlyScans", "Scans / month")}{num("teamMembers", "Team members")}
-        <Field label="Bulk rows per job" hint="0 = disabled"><Input type="number" min={0} value={p.limits.bulkMaxRows} onChange={(e) => setLimit("bulkMaxRows", Number(e.target.value))} /></Field>
-        <Field label="Analytics retention (days)"><Input type="number" min={1} value={p.limits.analyticsRetentionDays} onChange={(e) => setLimit("analyticsRetentionDays", Number(e.target.value))} /></Field>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.limits.apiAccess} onChange={(e) => setLimit("apiAccess", e.target.checked)} /> API access</label>
-        <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.limits.customLogo} onChange={(e) => setLimit("customLogo", e.target.checked)} /> Logos</label>
-      </div>
+    <Card title={<span className="font-semibold">{plan.name} <code className="text-xs text-slate-400">{plan.id}</code> {!plan.isActive && <Badge>inactive</Badge>} {!plan.isPublic && <Badge>hidden</Badge>}</span>}
+      actions={<><Button variant="ghost" onClick={() => setOpen((o) => !o)}>{open ? "Collapse" : "Edit"}</Button>{open && <Button loading={save.isPending} onClick={() => save.mutate()}>Save</Button>}</>}>
+      {!open ? <p className="text-sm text-slate-600">KES {fmtNum(plan.priceKes)}/month · KES {fmtNum(plan.priceKesAnnual)}/year · {plan.limits.maxDynamicQr < 0 ? "unlimited" : fmtNum(plan.limits.maxDynamicQr)} dynamic codes · {plan.limits.teamMembers < 0 ? "unlimited" : fmtNum(plan.limits.teamMembers)} members</p> : (
+        <div className="space-y-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Name"><Input value={p.name} maxLength={60} onChange={(e) => setP({ ...p, name: e.target.value })} /></Field>
+            <div className="lg:col-span-3"><Field label="Tagline"><Input value={p.tagline} maxLength={120} onChange={(e) => setP({ ...p, tagline: e.target.value })} /></Field></div>
+            <div className="sm:col-span-2 lg:col-span-4"><Field label="Description"><Input value={p.description} maxLength={400} onChange={(e) => setP({ ...p, description: e.target.value })} /></Field></div>
+            {n("priceKes", "KES / month")}{n("priceKesAnnual", "KES / year")}{n("priceUsdCents", "USD cents / month", "Card checkout")}{n("priceUsdCentsAnnual", "USD cents / year")}
+            {n("sortOrder", "Display order")}
+            <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.isActive} onChange={(e) => setP({ ...p, isActive: e.target.checked })} /> Available for purchase</label>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.isPublic} onChange={(e) => setP({ ...p, isPublic: e.target.checked })} /> Shown on pricing page</label>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.contactSales} onChange={(e) => setP({ ...p, contactSales: e.target.checked })} /> Show "Contact Sales"</label>
+          </div>
+          <Field label="Highlights on plan card" hint="One per line"><textarea className="w-full rounded-lg border border-slate-300 p-2 text-sm" rows={4} value={p.highlights.join("\n")} onChange={(e) => setP({ ...p, highlights: e.target.value.split("\n").slice(0, 12) })} /></Field>
+          <div><h4 className="mb-2 text-sm font-semibold">Limits <span className="font-normal text-slate-500">(-1 = unlimited)</span></h4>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{NUM_LIMITS.map(([k, label, hint]) => <Field key={k} label={label} hint={hint}><Input type="number" min={-1} value={p.limits[k] as number} onChange={(e) => setLimit(k, Number(e.target.value))} /></Field>)}</div>
+          </div>
+          <div><h4 className="mb-2 text-sm font-semibold">Features</h4>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{BOOL_LIMITS.map(([k, label]) => <label key={k} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!p.limits[k]} onChange={(e) => setLimit(k, e.target.checked)} /> {label}</label>)}</div>
+            <div className="mt-3 flex gap-4 text-sm"><span className="font-medium">Download formats:</span>{(["png", "svg", "pdf"] as const).map((f) => <label key={f} className="flex items-center gap-1"><input type="checkbox" checked={p.limits.exportFormats.includes(f)} onChange={(e) => setLimit("exportFormats", e.target.checked ? [...p.limits.exportFormats, f] : p.limits.exportFormats.filter((x) => x !== f))} /> {f.toUpperCase()}</label>)}</div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
 
 function Plans() {
+  const qc = useQueryClient();
+  const toast = useToast();
   const q = useQuery({ queryKey: ["admin", "plans"], queryFn: () => api.admin.plans() });
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ id: "", name: "", priceKes: 0 });
+  const create = useMutation({
+    mutationFn: () => api.admin.createPlan({ id: f.id, name: f.name, priceKes: f.priceKes, priceKesAnnual: f.priceKes * 10, isActive: false, isPublic: false }),
+    onSuccess: () => { toast("Plan created (inactive and hidden). Set its limits, then make it available."); setOpen(false); qc.invalidateQueries({ queryKey: ["admin", "plans"] }); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
   if (q.isLoading) return <Loading />;
-  return <div className="space-y-6">{q.data?.items.map((p) => <PlanEditor key={p.id + p.priceKes + p.priceUsdCents} plan={p} />)}</div>;
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between"><p className="text-sm text-slate-600">Limits are enforced by the API for every workspace on the plan. Changes apply immediately.</p><Button onClick={() => setOpen(true)}>+ New plan</Button></div>
+      {q.data?.items.map((p) => <PlanEditor key={p.id + p.priceKes + p.priceKesAnnual + JSON.stringify(p.limits)} plan={p} />)}
+      <Modal open={open} onClose={() => setOpen(false)} title="New plan" footer={<><Button variant="secondary" onClick={() => setOpen(false)}>Cancel</Button><Button loading={create.isPending} disabled={!/^[a-z][a-z0-9-]{1,39}$/.test(f.id) || !f.name.trim()} onClick={() => create.mutate()}>Create</Button></>}>
+        <div className="space-y-3">
+          <Field label="Plan id" hint="Lowercase letters, digits and dashes, e.g. business-plus. Can't be changed later."><Input value={f.id} onChange={(e) => setF({ ...f, id: e.target.value.toLowerCase() })} /></Field>
+          <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="KES / month"><Input type="number" min={0} value={f.priceKes} onChange={(e) => setF({ ...f, priceKes: Number(e.target.value) })} /></Field>
+        </div>
+      </Modal>
+    </div>
+  );
 }
 
 function Payments() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const q = useQuery({ queryKey: ["admin", "payments", status, page], queryFn: () => api.admin.payments({ status: status || undefined, page }), placeholderData: keepPreviousData });
+  const [refund, setRefund] = useState<any>(null);
   return (
     <Card>
-      <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="mb-4 max-w-xs" aria-label="Status"><option value="">All statuses</option><option value="succeeded">Succeeded</option><option value="pending">Pending</option><option value="failed">Failed</option></Select>
+      <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="mb-4 max-w-xs" aria-label="Status"><option value="">All statuses</option><option value="succeeded">Succeeded</option><option value="pending">Pending</option><option value="failed">Failed</option><option value="refunded">Refunded</option><option value="partially_refunded">Partially refunded</option><option value="canceled">Canceled</option></Select>
       {q.isLoading ? <Loading /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Date</th><th>Workspace</th><th>Plan</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th></tr></thead>
+            <thead className="border-b text-xs uppercase text-slate-500"><tr><th className="py-2">Date</th><th>Workspace</th><th>Plan</th><th>Method</th><th>Amount</th><th>Status</th><th>Reference</th><th /></tr></thead>
             <tbody>
               {q.data?.items.map((p) => (
                 <tr key={p.id} className="border-b border-slate-100">
                   <td className="py-2">{fmtDateTime(p.createdAt)}</td><td>{p.orgName}</td><td>{p.planId}</td><td>{p.provider}</td><td>{fmtMoney(p.amount, p.currency)}</td>
                   <td><Badge tone={p.status === "succeeded" ? "green" : p.status === "failed" ? "red" : "amber"}>{p.status}</Badge>{p.failureReason && <div className="text-xs text-red-600">{p.failureReason}</div>}</td>
                   <td className="font-mono text-xs">{p.providerRef}</td>
+                  <td className="text-right">{["succeeded", "partially_refunded"].includes(p.status) && p.amount > 0 && <Button variant="ghost" onClick={() => setRefund(p)}>Refund</Button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -234,6 +311,7 @@ function Payments() {
         </div>
       )}
       {q.data && <Pagination page={q.data.page} pageSize={q.data.pageSize} total={q.data.total} onPage={setPage} />}
+      {refund && <RefundModal payment={refund} onClose={() => setRefund(null)} />}
     </Card>
   );
 }

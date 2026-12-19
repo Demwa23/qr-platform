@@ -464,6 +464,6 @@ INSERT INTO system_settings (key, value) VALUES
   ('brand', '{"name":"QR Nexus","supportEmail":"support@qrnexus.co.ke","salesEmail":"sales@qrnexus.co.ke","supportPhone":"+254 700 000 000"}'),
   ('signup', '{"enabled":true}'),
   ('announcement', '{"enabled":false,"text":"","tone":"info"}'),
-  ('billing', '{"graceDays":3,"renewalReminderDays":[7,3,1],"annualDiscountMonths":2,"vatRatePercent":0}'),
+  ('billing', '{"graceDays":3,"renewalReminderDays":[7,3,1],"vatRatePercent":0}'),
   ('abuse', '{"autoSuspendReports":5}')
 ON CONFLICT (key) DO NOTHING;

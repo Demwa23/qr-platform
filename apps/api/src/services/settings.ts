@@ -1,13 +1,13 @@
 import { one, system, type Db } from "../db.js";
 
 export interface BrandSettings { name: string; supportEmail: string; salesEmail: string; supportPhone?: string; address?: string; taxPin?: string }
-export interface BillingSettings { graceDays: number; renewalReminderDays: number[]; annualDiscountMonths: number; vatRatePercent: number }
+export interface BillingSettings { graceDays: number; renewalReminderDays: number[]; vatRatePercent: number }
 
 const DEFAULTS: Record<string, any> = {
   brand: { name: "QR Nexus", supportEmail: "support@qrnexus.co.ke", salesEmail: "sales@qrnexus.co.ke" },
   signup: { enabled: true },
   announcement: { enabled: false, text: "", tone: "info" },
-  billing: { graceDays: 3, renewalReminderDays: [7, 3, 1], annualDiscountMonths: 2, vatRatePercent: 0 },
+  billing: { graceDays: 3, renewalReminderDays: [7, 3, 1], vatRatePercent: 0 },
   abuse: { autoSuspendReports: 5 },
 };
 export const SETTING_KEYS = Object.keys(DEFAULTS);

@@ -4,7 +4,11 @@ import { Text, type ColorValue } from "react-native";
 import { Loading } from "../../components/ui";
 import { useSession } from "../../lib/session";
 
-const glyph = (g: string) => ({ color }: { color: ColorValue }) => <Text style={{ color, fontSize: 18 }}>{g}</Text>;
+const glyph = (g: string) => {
+  const TabGlyph = ({ color }: { color: ColorValue }) => <Text style={{ color, fontSize: 18 }}>{g}</Text>;
+  TabGlyph.displayName = `TabGlyph(${g})`;
+  return TabGlyph;
+};
 
 export default function TabsLayout() {
   const { status, org } = useSession();

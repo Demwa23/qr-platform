@@ -296,7 +296,7 @@ export async function adminCommercialRoutes(app: FastifyInstance) {
     brand: z.object({ name: z.string().trim().min(1).max(60), supportEmail: z.email(), salesEmail: z.email(), supportPhone: z.string().max(40).optional(), address: z.string().max(300).optional(), taxPin: z.string().max(40).optional() }),
     signup: z.object({ enabled: z.boolean() }),
     announcement: z.object({ enabled: z.boolean(), text: z.string().max(300), tone: z.enum(["info", "warning", "success"]) }),
-    billing: z.object({ graceDays: z.number().int().min(0).max(60), renewalReminderDays: z.array(z.number().int().min(1).max(60)).max(5), annualDiscountMonths: z.number().int().min(0).max(6), vatRatePercent: z.number().min(0).max(50) }),
+    billing: z.object({ graceDays: z.number().int().min(0).max(60), renewalReminderDays: z.array(z.number().int().min(1).max(60)).max(5), vatRatePercent: z.number().min(0).max(50).default(0) }),
     abuse: z.object({ autoSuspendReports: z.number().int().min(0).max(100) }),
   };
   app.put("/admin/settings/:key", async (req) => {

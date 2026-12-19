@@ -1,6 +1,6 @@
 import PDFDocument from "pdfkit";
 import { pdfToBuffer } from "./export.js";
-import { getSetting, type BrandSettings } from "./settings.js";
+import { getSetting, type BillingSettings, type BrandSettings } from "./settings.js";
 
 const money = (currency: string, v: number) =>
   currency.toLowerCase() === "usd" ? `USD ${(v / 100).toFixed(2)}` : `KES ${Number(v).toLocaleString("en-KE")}`;
@@ -8,6 +8,7 @@ const money = (currency: string, v: number) =>
 /** Render an invoice row (with joined payment fields) as a PDF that doubles as the payment receipt. */
 export async function renderInvoicePdf(inv: any, planName: string): Promise<Buffer> {
   const brand = await getSetting<BrandSettings>("brand");
+  const billing = await getSetting<BillingSettings>("billing");
   const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `${brand.name} invoice ${inv.number}`, Author: brand.name } });
   const billTo = inv.bill_to ?? {};
   const status = String(inv.status).replace("_", " ").toUpperCase();
@@ -42,6 +43,14 @@ export async function renderInvoicePdf(inv: any, planName: string): Promise<Buff
   doc.moveTo(50, ry).lineTo(545, ry).strokeColor("#cbd5e1").stroke();
   ry += 8;
   doc.fontSize(12).text("Total paid", 60, ry).text(money(inv.currency, inv.total), 400, ry, { width: 135, align: "right" });
+  // Prices are VAT-inclusive; when the operator is VAT registered, show the VAT contained in the total.
+  const vatRate = Number(billing.vatRatePercent ?? 0);
+  if (vatRate > 0) {
+    ry += 18;
+    const vat = Math.round((Number(inv.total) * vatRate) / (100 + vatRate));
+    doc.fontSize(9).fillColor("#475569").text(`Includes VAT at ${vatRate}%`, 60, ry).text(money(inv.currency, vat), 400, ry, { width: 135, align: "right" });
+    doc.fillColor("#0f172a");
+  }
   if (inv.refunded) {
     ry += 20;
     doc.fontSize(10).fillColor("#b91c1c").text("Refunded", 60, ry).text(`- ${money(inv.currency, inv.refunded)}`, 400, ry, { width: 135, align: "right" });
