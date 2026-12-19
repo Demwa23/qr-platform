@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Every QR content type the platform supports. */
-export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event"] as const;
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document"] as const;
 export type QrType = (typeof QR_TYPES)[number];
 
 const httpUrl = z
@@ -60,6 +60,26 @@ export const eventPayload = z.object({
   description: z.string().max(1000).optional().default(""),
 }).refine((v) => new Date(v.end) >= new Date(v.start), "End must be after start");
 
+/** A product profile managed in the Products module; the code opens its hosted product page. */
+export const productPayload = z.object({ productId: z.uuid("Choose a product") });
+
+export const SOCIAL_NETWORKS = ["facebook", "instagram", "x", "tiktok", "linkedin", "youtube", "whatsapp", "telegram", "website", "other"] as const;
+export const socialPayload = z.object({
+  title: z.string().trim().min(1, "Enter a page title").max(100),
+  description: z.string().max(300).optional().default(""),
+  links: z.array(z.object({ network: z.enum(SOCIAL_NETWORKS), label: z.string().max(60).optional().default(""), url: httpUrl })).min(1, "Add at least one link").max(12),
+});
+
+/** An uploaded PDF or document (file id from POST /uploads); the code opens a hosted download page. */
+export const documentPayload = z.object({
+  fileId: z.uuid("Upload a document"),
+  title: z.string().trim().min(1, "Enter a title").max(150),
+  description: z.string().max(500).optional().default(""),
+});
+
+/** Types that need a hosted page, so they can only be dynamic codes. */
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document"];
+
 export const payloadSchemas = {
   url: urlPayload,
   text: textPayload,
@@ -70,6 +90,9 @@ export const payloadSchemas = {
   vcard: vcardPayload,
   geo: geoPayload,
   event: eventPayload,
+  product: productPayload,
+  social: socialPayload,
+  document: documentPayload,
 } as const;
 
 export type PayloadFor<T extends QrType> = z.infer<(typeof payloadSchemas)[T]>;
@@ -144,6 +167,10 @@ export function encodeContent(type: QrType, raw: unknown): string {
       lines.push("END:VEVENT");
       return lines.join("\n");
     }
+    case "product":
+    case "social":
+    case "document":
+      throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
   }
 }
 
@@ -159,6 +186,9 @@ export function summarizeContent(type: QrType, p: any): string {
     case "vcard": return [p?.firstName, p?.lastName].filter(Boolean).join(" ") || p?.organization || "Contact";
     case "geo": return `${p?.latitude}, ${p?.longitude}`;
     case "event": return p?.title ?? "Event";
+    case "product": return "Product page";
+    case "social": return p?.title ?? "Social links";
+    case "document": return p?.title ?? "Document";
   }
 }
 
@@ -172,6 +202,9 @@ export const QR_TYPE_LABELS: Record<QrType, string> = {
   vcard: "Contact card (vCard)",
   geo: "Location",
   event: "Calendar event",
+  product: "Product page",
+  social: "Social media links",
+  document: "PDF / document",
 };
 
 /** Empty form values for each content type, shared by the web and mobile editors. */
@@ -185,6 +218,9 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
   vcard: { firstName: "", lastName: "", organization: "", title: "", phone: "", mobile: "", email: "", website: "", address: "", note: "" },
   geo: { latitude: 0, longitude: 0, label: "" },
   event: { title: "", start: "", end: "", location: "", description: "" },
+  product: { productId: "" },
+  social: { title: "", description: "", links: [{ network: "instagram", label: "", url: "https://" }] },
+  document: { fileId: "", title: "", description: "" },
 };
 
 /** Validate with the same schema the API uses; returns field → first message ("_" for object-level errors). */

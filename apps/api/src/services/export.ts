@@ -15,7 +15,7 @@ export function svgToPng(svg: string, width: number): Buffer {
   return Buffer.from(r.render().asPng());
 }
 
-function pdfToBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
+export function pdfToBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));

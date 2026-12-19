@@ -60,7 +60,7 @@ describe("organization isolation and permissions", () => {
   });
 
   it("roles: viewers read only, editors write but cannot delete or manage the team", async () => {
-    const owner = await registerUser({ plan: "pro" });
+    const owner = await registerUser({ plan: "business" });
     const viewer = await registerUser();
     const editor = await registerUser();
     for (const [u, role] of [[viewer, "viewer"], [editor, "editor"]] as const) {

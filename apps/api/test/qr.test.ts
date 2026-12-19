@@ -107,12 +107,12 @@ describe("QR codes", () => {
     expect(over.statusCode).toBe(402);
     const logo = { dataUrl: "data:image/png;base64,iVBORw0KGgo=", sizeRatio: 0.2 };
     expect((await api(u, "POST", "/qr", { name: "l", type: "url", kind: "static", payload: { url: "https://a.example.com" }, style: { logo } })).statusCode).toBe(402);
-    const pro = await registerUser({ plan: "pro" });
+    const pro = await registerUser({ plan: "starter" });
     expect((await api(pro, "POST", "/qr", { name: "l", type: "url", kind: "static", payload: { url: "https://a.example.com" }, style: { logo } })).statusCode).toBe(201);
   });
 
   it("lists, searches, filters, sorts and paginates", async () => {
-    const u = await registerUser({ plan: "pro" });
+    const u = await registerUser({ plan: "starter" });
     const folder = (await api(u, "POST", "/folders", { name: "Posters" })).json();
     await api(u, "POST", "/qr", { name: "Alpha poster", type: "url", kind: "dynamic", payload: { url: "https://alpha.example.com" }, folderId: folder.id, tags: ["print"] });
     await api(u, "POST", "/qr", { name: "Beta card", type: "vcard", kind: "static", payload: { firstName: "B" } });
@@ -130,7 +130,7 @@ describe("QR codes", () => {
   });
 
   it("duplicates, batch-updates and deletes", async () => {
-    const u = await registerUser({ plan: "pro" });
+    const u = await registerUser({ plan: "starter" });
     const a = (await api(u, "POST", "/qr", { name: "A", type: "url", kind: "dynamic", payload: { url: "https://a.example.com" } })).json();
     const copy = (await api(u, "POST", `/qr/${a.id}/duplicate`)).json();
     expect(copy.name).toBe("A (copy)");

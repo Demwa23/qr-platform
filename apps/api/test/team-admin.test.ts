@@ -9,7 +9,7 @@ describe("teams, invitations and API keys", () => {
   });
 
   it("invites, accepts only with the invited email, changes roles and protects the last owner", async () => {
-    const owner = await registerUser({ plan: "pro" });
+    const owner = await registerUser({ plan: "business" });
     const invitee = await registerUser();
     const stranger = await registerUser();
     const inv = (await api(owner, "POST", "/invitations", { email: invitee.email, role: "editor" })).json();
@@ -36,10 +36,10 @@ describe("teams, invitations and API keys", () => {
     expect(logs).toEqual(expect.arrayContaining(["member.invited", "member.joined", "member.role_changed", "member.left"]));
   });
 
-  it("API keys need the Business plan, authenticate requests scoped to their org, and stop working when revoked", async () => {
+  it("API keys need the Enterprise plan, authenticate requests scoped to their org, and stop working when revoked", async () => {
     const free = await registerUser();
     expect((await api(free, "POST", "/api-keys", { name: "ci" })).statusCode).toBe(403);
-    const biz = await registerUser({ plan: "business" });
+    const biz = await registerUser({ plan: "enterprise" });
     const key = (await api(biz, "POST", "/api-keys", { name: "ci", role: "editor" })).json();
     expect(key.key).toMatch(/^qrk_/);
     const app = await getApp();
@@ -92,10 +92,10 @@ describe("platform administration", () => {
     const detail = (await api(admin, "GET", `/admin/orgs/${victim.orgId}`)).json();
     expect(detail.payments[0]).toMatchObject({ provider: "manual", status: "succeeded" });
 
-    const plan = (await api(admin, "PATCH", "/admin/plans/pro", { priceKes: 1700 })).json();
+    const plan = (await api(admin, "PATCH", "/admin/plans/starter", { priceKes: 1700 })).json();
     expect(plan.priceKes).toBe(1700);
     expect((await api(admin, "PATCH", "/admin/plans/free", { isActive: false })).statusCode).toBe(400);
-    await api(admin, "PATCH", "/admin/plans/pro", { priceKes: 1500 });
+    await api(admin, "PATCH", "/admin/plans/starter", { priceKes: 499 });
 
     const qr = (await api(victim, "POST", "/qr", { name: "Phish", type: "url", kind: "dynamic", payload: { url: "https://bad.phish-site.test/login" } })).json();
     const app = await getApp();

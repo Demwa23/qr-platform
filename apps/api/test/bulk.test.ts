@@ -44,7 +44,7 @@ describe("bulk generation", () => {
   });
 
   it("creates codes from a CSV, packages a ZIP with images, manifest and print sheet, and reports bad rows", async () => {
-    const u = await registerUser({ plan: "pro" });
+    const u = await registerUser({ plan: "business" });
     const csv = [
       "name,type,url,ssid,password,firstName,lastName,tags",
       "Homepage,url,https://home.example.com,,,,,web;main",
@@ -81,7 +81,7 @@ describe("bulk generation", () => {
   });
 
   it("accepts JSON rows (mobile/API) and SVG output", async () => {
-    const u = await registerUser({ plan: "pro" });
+    const u = await registerUser({ plan: "business" });
     const r = await api(u, "POST", "/bulk", { rows: [{ name: "One", url: "https://1.example.com" }, { name: "Two", url: "https://2.example.com" }], options: { kind: "static", format: "svg" } });
     expect(r.statusCode).toBe(202);
     await drainJobs(["bulk.process"]);
@@ -93,16 +93,16 @@ describe("bulk generation", () => {
   });
 
   it("rejects jobs larger than the plan allows and jobs that would exceed the dynamic code quota", async () => {
-    const u = await registerUser({ plan: "pro" }); // 500 rows, 100 dynamic
-    const rows = Array.from({ length: 101 }, (_, i) => ({ name: `n${i}`, url: `https://e.example.com/${i}` }));
+    const u = await registerUser({ plan: "business" }); // 2000 rows, 250 dynamic
+    const rows = Array.from({ length: 251 }, (_, i) => ({ name: `n${i}`, url: `https://e.example.com/${i}` }));
     expect((await api(u, "POST", "/bulk", { rows, options: { kind: "dynamic", format: "png" } })).statusCode).toBe(402);
-    const tooMany = Array.from({ length: 501 }, (_, i) => ({ url: `https://e.example.com/${i}` }));
+    const tooMany = Array.from({ length: 2001 }, (_, i) => ({ url: `https://e.example.com/${i}` }));
     expect((await api(u, "POST", "/bulk", { rows: tooMany, options: { kind: "static", format: "png" } })).statusCode).toBe(402);
   });
 
   it("a viewer cannot run bulk jobs and other orgs cannot download the result", async () => {
-    const u = await registerUser({ plan: "pro" });
-    const other = await registerUser({ plan: "pro" });
+    const u = await registerUser({ plan: "business" });
+    const other = await registerUser({ plan: "business" });
     const r = await api(u, "POST", "/bulk", { rows: [{ url: "https://1.example.com" }], options: { kind: "static", format: "png" } });
     await drainJobs(["bulk.process"]);
     const done = (await api(u, "GET", `/bulk/${r.json().id}`)).json();
