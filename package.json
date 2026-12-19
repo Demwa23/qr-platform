@@ -1,0 +1,25 @@
+{
+  "name": "qr-platform",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "packages/*",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "build": "npm run build -w @qr/shared && npm run build -w @qr/api && npm run build -w @qr/web",
+    "typecheck": "npm run build -w @qr/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @qr/shared && npm run test -w @qr/api",
+    "dev:api": "npm run dev -w @qr/api",
+    "dev:worker": "npm run worker:dev -w @qr/api",
+    "dev:web": "npm run dev -w @qr/web",
+    "migrate": "npm run migrate -w @qr/api",
+    "seed": "npm run seed -w @qr/api",
+    "typecheck:mobile": "npm run typecheck --prefix apps/mobile",
+    "test:mobile": "npm test --prefix apps/mobile"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

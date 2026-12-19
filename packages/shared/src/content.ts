@@ -1,0 +1,233 @@
+import { z } from "zod";
+
+/** Every QR content type the platform supports. */
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document"] as const;
+export type QrType = (typeof QR_TYPES)[number];
+
+const httpUrl = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((v) => {
+    try {
+      const u = new URL(v);
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Must be a valid http(s) URL");
+
+export const urlPayload = z.object({ url: httpUrl });
+export const textPayload = z.object({ text: z.string().min(1).max(2000) });
+export const emailPayload = z.object({
+  to: z.email().max(254),
+  subject: z.string().max(200).optional().default(""),
+  body: z.string().max(1000).optional().default(""),
+});
+export const phonePayload = z.object({ number: z.string().trim().min(3).max(32).regex(/^[+0-9 ()-]+$/, "Invalid phone number") });
+export const smsPayload = z.object({
+  number: z.string().trim().min(3).max(32).regex(/^[+0-9 ()-]+$/, "Invalid phone number"),
+  message: z.string().max(500).optional().default(""),
+});
+export const wifiPayload = z.object({
+  ssid: z.string().min(1).max(64),
+  password: z.string().max(128).optional().default(""),
+  encryption: z.enum(["WPA", "WEP", "nopass"]).default("WPA"),
+  hidden: z.boolean().optional().default(false),
+});
+export const vcardPayload = z.object({
+  firstName: z.string().max(100).default(""),
+  lastName: z.string().max(100).default(""),
+  organization: z.string().max(150).optional().default(""),
+  title: z.string().max(100).optional().default(""),
+  phone: z.string().max(40).optional().default(""),
+  mobile: z.string().max(40).optional().default(""),
+  email: z.string().max(254).optional().default(""),
+  website: z.string().max(500).optional().default(""),
+  address: z.string().max(300).optional().default(""),
+  note: z.string().max(500).optional().default(""),
+}).refine((v) => v.firstName || v.lastName || v.organization, "A name or organization is required");
+export const geoPayload = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  label: z.string().max(100).optional().default(""),
+});
+export const eventPayload = z.object({
+  title: z.string().min(1).max(200),
+  start: z.iso.datetime({ offset: true }),
+  end: z.iso.datetime({ offset: true }),
+  location: z.string().max(300).optional().default(""),
+  description: z.string().max(1000).optional().default(""),
+}).refine((v) => new Date(v.end) >= new Date(v.start), "End must be after start");
+
+/** A product profile managed in the Products module; the code opens its hosted product page. */
+export const productPayload = z.object({ productId: z.uuid("Choose a product") });
+
+export const SOCIAL_NETWORKS = ["facebook", "instagram", "x", "tiktok", "linkedin", "youtube", "whatsapp", "telegram", "website", "other"] as const;
+export const socialPayload = z.object({
+  title: z.string().trim().min(1, "Enter a page title").max(100),
+  description: z.string().max(300).optional().default(""),
+  links: z.array(z.object({ network: z.enum(SOCIAL_NETWORKS), label: z.string().max(60).optional().default(""), url: httpUrl })).min(1, "Add at least one link").max(12),
+});
+
+/** An uploaded PDF or document (file id from POST /uploads); the code opens a hosted download page. */
+export const documentPayload = z.object({
+  fileId: z.uuid("Upload a document"),
+  title: z.string().trim().min(1, "Enter a title").max(150),
+  description: z.string().max(500).optional().default(""),
+});
+
+/** Types that need a hosted page, so they can only be dynamic codes. */
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document"];
+
+export const payloadSchemas = {
+  url: urlPayload,
+  text: textPayload,
+  email: emailPayload,
+  phone: phonePayload,
+  sms: smsPayload,
+  wifi: wifiPayload,
+  vcard: vcardPayload,
+  geo: geoPayload,
+  event: eventPayload,
+  product: productPayload,
+  social: socialPayload,
+  document: documentPayload,
+} as const;
+
+export type PayloadFor<T extends QrType> = z.infer<(typeof payloadSchemas)[T]>;
+
+/** Validate a payload for a type; returns the parsed payload or throws a ZodError. */
+export function parsePayload(type: QrType, payload: unknown): Record<string, unknown> {
+  const schema = payloadSchemas[type];
+  if (!schema) throw new Error(`Unknown QR type: ${type}`);
+  return schema.parse(payload) as Record<string, unknown>;
+}
+
+function escWifi(v: string): string {
+  return v.replace(/([\\;,:"])/g, "\\$1");
+}
+function escVcard(v: string): string {
+  return v.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([;,])/g, "\\$1");
+}
+function icsDate(iso: string): string {
+  return new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+}
+
+/** Build the raw string that is encoded into a static QR code (or served by a dynamic landing page). */
+export function encodeContent(type: QrType, raw: unknown): string {
+  const p = parsePayload(type, raw) as any;
+  switch (type) {
+    case "url":
+      return p.url;
+    case "text":
+      return p.text;
+    case "email": {
+      const params = new URLSearchParams();
+      if (p.subject) params.set("subject", p.subject);
+      if (p.body) params.set("body", p.body);
+      const q = params.toString().replace(/\+/g, "%20");
+      return `mailto:${p.to}${q ? `?${q}` : ""}`;
+    }
+    case "phone":
+      return `tel:${p.number.replace(/[ ()-]/g, "")}`;
+    case "sms":
+      return `SMSTO:${p.number.replace(/[ ()-]/g, "")}:${p.message ?? ""}`;
+    case "wifi":
+      return `WIFI:T:${p.encryption};S:${escWifi(p.ssid)};${p.encryption === "nopass" ? "" : `P:${escWifi(p.password ?? "")};`}${p.hidden ? "H:true;" : ""};`;
+    case "vcard": {
+      const lines = [
+        "BEGIN:VCARD",
+        "VERSION:3.0",
+        `N:${escVcard(p.lastName)};${escVcard(p.firstName)};;;`,
+        `FN:${escVcard([p.firstName, p.lastName].filter(Boolean).join(" ") || p.organization)}`,
+      ];
+      if (p.organization) lines.push(`ORG:${escVcard(p.organization)}`);
+      if (p.title) lines.push(`TITLE:${escVcard(p.title)}`);
+      if (p.phone) lines.push(`TEL;TYPE=WORK,VOICE:${escVcard(p.phone)}`);
+      if (p.mobile) lines.push(`TEL;TYPE=CELL:${escVcard(p.mobile)}`);
+      if (p.email) lines.push(`EMAIL:${escVcard(p.email)}`);
+      if (p.website) lines.push(`URL:${escVcard(p.website)}`);
+      if (p.address) lines.push(`ADR;TYPE=WORK:;;${escVcard(p.address)};;;;`);
+      if (p.note) lines.push(`NOTE:${escVcard(p.note)}`);
+      lines.push("END:VCARD");
+      return lines.join("\n");
+    }
+    case "geo":
+      return `geo:${p.latitude},${p.longitude}${p.label ? `?q=${encodeURIComponent(p.label)}` : ""}`;
+    case "event": {
+      const lines = [
+        "BEGIN:VEVENT",
+        `SUMMARY:${escVcard(p.title)}`,
+        `DTSTART:${icsDate(p.start)}`,
+        `DTEND:${icsDate(p.end)}`,
+      ];
+      if (p.location) lines.push(`LOCATION:${escVcard(p.location)}`);
+      if (p.description) lines.push(`DESCRIPTION:${escVcard(p.description)}`);
+      lines.push("END:VEVENT");
+      return lines.join("\n");
+    }
+    case "product":
+    case "social":
+    case "document":
+      throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
+  }
+}
+
+/** Human-readable one-line summary of a payload, used in lists. */
+export function summarizeContent(type: QrType, p: any): string {
+  switch (type) {
+    case "url": return p?.url ?? "";
+    case "text": return String(p?.text ?? "").slice(0, 80);
+    case "email": return p?.to ?? "";
+    case "phone": return p?.number ?? "";
+    case "sms": return p?.number ?? "";
+    case "wifi": return `Wi-Fi: ${p?.ssid ?? ""}`;
+    case "vcard": return [p?.firstName, p?.lastName].filter(Boolean).join(" ") || p?.organization || "Contact";
+    case "geo": return `${p?.latitude}, ${p?.longitude}`;
+    case "event": return p?.title ?? "Event";
+    case "product": return "Product page";
+    case "social": return p?.title ?? "Social links";
+    case "document": return p?.title ?? "Document";
+  }
+}
+
+export const QR_TYPE_LABELS: Record<QrType, string> = {
+  url: "Website URL",
+  text: "Plain text",
+  email: "Email",
+  phone: "Phone call",
+  sms: "SMS",
+  wifi: "Wi-Fi network",
+  vcard: "Contact card (vCard)",
+  geo: "Location",
+  event: "Calendar event",
+  product: "Product page",
+  social: "Social media links",
+  document: "PDF / document",
+};
+
+/** Empty form values for each content type, shared by the web and mobile editors. */
+export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
+  url: { url: "https://" },
+  text: { text: "" },
+  email: { to: "", subject: "", body: "" },
+  phone: { number: "" },
+  sms: { number: "", message: "" },
+  wifi: { ssid: "", password: "", encryption: "WPA", hidden: false },
+  vcard: { firstName: "", lastName: "", organization: "", title: "", phone: "", mobile: "", email: "", website: "", address: "", note: "" },
+  geo: { latitude: 0, longitude: 0, label: "" },
+  event: { title: "", start: "", end: "", location: "", description: "" },
+  product: { productId: "" },
+  social: { title: "", description: "", links: [{ network: "instagram", label: "", url: "https://" }] },
+  document: { fileId: "", title: "", description: "" },
+};
+
+/** Validate with the same schema the API uses; returns field → first message ("_" for object-level errors). */
+export function validatePayload(type: QrType, payload: Record<string, unknown>): Record<string, string> {
+  const r = (payloadSchemas[type] as z.ZodTypeAny).safeParse(payload);
+  if (r.success) return {};
+  const out: Record<string, string> = {};
+  for (const i of r.error.issues) out[String(i.path[0] ?? "_")] ??= i.message;
+  return out;
+}
