@@ -104,8 +104,16 @@ export async function createBulkJob(orgId: string, userId: string | null, rows: 
       });
       await db.query(`INSERT INTO bulk_job_items (job_id, org_id, row_index, input) VALUES ${tuples.join(",")}`, vals);
     }
-    await enqueue(db, "bulk.process", { jobId: job.id, orgId });
     await audit(db, { orgId, actorUserId: userId, action: "bulk.created", targetType: "bulk_job", targetId: job.id, meta: { rows: rows.length, kind: opts.kind, format: opts.format }, ip });
+    return job;
+  }).then(async (job) => {
+    // The job queue is internal-only under RLS, so it is written in a trusted transaction after the job commits.
+    try {
+      await system((db) => enqueue(db, "bulk.process", { jobId: job.id, orgId }));
+    } catch (e) {
+      await system((db) => db.query(`UPDATE bulk_jobs SET status='failed', error='Could not queue the job' WHERE id=$1`, [job.id]));
+      throw e;
+    }
     return mapJob(job);
   });
 }
