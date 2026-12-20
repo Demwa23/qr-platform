@@ -12,18 +12,21 @@ import { OrgRefFields, useOrg, useOrgRefs } from "../components/OrgRefs";
 import { UpgradePrompt } from "../components/Plans";
 import { PaymentSummary, PaymentTable } from "./Payments";
 import { browserTz, errorMessage, fmtDateTime, fmtNum, saveBlob, slug } from "../lib/util";
+import { PollSummary } from "../components/PollResults";
 
-type Tab = "overview" | "design" | "analytics" | "history";
+type Tab = "responses" | "overview" | "design" | "analytics" | "history";
 
 export default function CodeDetail() {
   const { id = "" } = useParams();
   const s = useSession();
   const q = useQuery({ queryKey: ["qr", s.org?.id, id], queryFn: () => api.getQr(id) });
-  const [tab, setTab] = useState<Tab>("overview");
+  const [picked, setTab] = useState<Tab | null>(null);
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const qr = q.data!;
-  const tabs: [Tab, string][] = [["overview", "Overview"], ["design", "Design"], ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "Change history"]] as [Tab, string][]) : [])];
+  const isPoll = qr.type === "poll";
+  const tab: Tab = picked ?? (isPoll ? "responses" : "overview");
+  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ["overview", isPoll ? "Questions & settings" : "Overview"], ["design", "Design"], ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "Change history"]] as [Tab, string][]) : [])];
   return (
     <>
       <Header qr={qr} />
@@ -32,6 +35,7 @@ export default function CodeDetail() {
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:text-slate-900"}`}>{l}</button>
         ))}
       </div>
+      {tab === "responses" && <PollResponses qr={qr} />}
       {tab === "overview" && <Overview qr={qr} />}
       {tab === "design" && <Design qr={qr} />}
       {tab === "analytics" && <CodeAnalytics qr={qr} />}
@@ -114,8 +118,10 @@ function Overview({ qr }: { qr: QrCode }) {
   const toRefs = (x: QrCode) => ({ campaignId: x.campaignId ?? "", branchId: x.branchId ?? "", clientId: x.clientId ?? "", category: x.category ?? "" });
   const [orgRefs, setOrgRefs] = useState(toRefs(qr));
   useEffect(() => setOrgRefs(toRefs(qr)), [qr]);
-  // A Pay code's amount and wording stay editable on every plan; only moving it to another M-Pesa account is gated (by the API).
-  const lockedDestination = qr.kind === "dynamic" && lim && !lim.editableDestinations && qr.type !== "pay";
+  // Poll questions are content, not a destination: every plan can edit them. A Pay code's amount and wording are too;
+  // only moving it to another M-Pesa account is gated (by the API).
+  const lockedDestination = qr.kind === "dynamic" && qr.type !== "poll" && qr.type !== "pay" && lim && !lim.editableDestinations;
+  const isPoll = qr.type === "poll";
   const errors = useMemo(() => validatePayload(qr.type, payload), [qr.type, payload]);
   const contentChanged = JSON.stringify(payload) !== JSON.stringify(qr.payload);
   const save = useMutation({
@@ -141,11 +147,11 @@ function Overview({ qr }: { qr: QrCode }) {
           </div>
         )}
         {qr.type === "pay" && s.can("payments:read") && <PayCodePayments qrId={qr.id} />}
-        <Card title={qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
-          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{qr.type === "pay" ? "Save payment settings" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
+        <Card title={isPoll ? "Questions" : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
+          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{isPoll ? "Save poll" : qr.type === "pay" ? "Save payment settings" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
         )}>
           {qr.kind === "static" && editable && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Static codes encode their content directly. Changing it creates a different image, so codes you already printed will keep the old content.</p>}
-          {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">Changes apply to every printed copy immediately. Previous destinations are kept in the change history.</p>}
+          {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">{isPoll ? "Changes show on the answer page immediately. Results stay attached to each question; answers to options you remove are no longer counted." : "Changes apply to every printed copy immediately. Previous destinations are kept in the change history."}</p>}
           {lockedDestination && <div className="mb-3"><UpgradePrompt compact title="Changing a dynamic code's destination needs the Starter plan or higher">Your code keeps working and tracking scans. Upgrade to point it somewhere new without reprinting.</UpgradePrompt></div>}
           <fieldset disabled={!editable || !!lockedDestination}><ContentForm type={qr.type} value={payload} onChange={setPayload} errors={errors} showErrors={contentChanged} /></fieldset>
         </Card>
@@ -235,7 +241,7 @@ function History({ qr }: { qr: QrCode }) {
   const s = useSession();
   const h = useQuery({ queryKey: ["qr", s.org?.id, qr.id, "history"], queryFn: () => api.qrHistory(qr.id) });
   if (h.isLoading) return <Loading />;
-  const describe = (p: any) => (p ? (p.url ?? JSON.stringify(p)) : "—");
+  const describe = (p: any) => (p ? (p.url ?? (Array.isArray(p.questions) ? `${p.title} (${p.questions.length} questions${p.acceptingResponses === false ? ", closed" : ""})` : JSON.stringify(p))) : "—");
   return (
     <Card title="Destination changes">
       <ol className="relative space-y-4 border-l border-slate-200 pl-5">
@@ -248,6 +254,62 @@ function History({ qr }: { qr: QrCode }) {
         ))}
       </ol>
     </Card>
+  );
+}
+
+function PollResponses({ qr }: { qr: QrCode }) {
+  const s = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const org = useOrg();
+  const [clear, setClear] = useState(false);
+  const r = useQuery({ queryKey: ["qr", s.org?.id, qr.id, "poll"], queryFn: () => api.pollResults(qr.id), refetchInterval: 5000 });
+  const payload = qr.payload as any;
+  const open = payload.acceptingResponses !== false;
+  const toggle = useMutation({
+    mutationFn: () => api.updateQr(qr.id, { payload: { ...payload, acceptingResponses: !open } }),
+    onSuccess: (n) => { qc.setQueryData(["qr", s.org?.id, qr.id], n); toast(open ? "Poll closed" : "Poll reopened"); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  const wipe = useMutation({
+    mutationFn: () => api.clearPollResponses(qr.id),
+    onSuccess: (d) => { setClear(false); qc.invalidateQueries({ queryKey: ["qr", s.org?.id, qr.id, "poll"] }); toast(`Cleared ${fmtNum(d.deleted)} responses`); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  const canExport = !!org.data?.plan.limits.pollExport;
+  const lim = org.data?.plan.limits.pollResponsesPerMonth;
+  const used = org.data?.usage.pollResponsesThisMonth ?? 0;
+  return (
+    <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+      <div className="space-y-6">
+        <Card>
+          <QrPreview content={qr.encodedContent} style={qr.style} size={280} className="mx-auto" />
+          <p className="mt-3 text-center text-sm text-slate-600">Participants scan this and answer on their phone. No app or sign-in needed.</p>
+        </Card>
+        <div className="grid grid-cols-2 gap-4">
+          <Stat label="Responses" value={fmtNum(r.data?.total ?? 0)} sub={r.data?.lastResponseAt ? `Last ${fmtDateTime(r.data.lastResponseAt)}` : undefined} />
+          <Stat label="Status" value={open ? "Open" : "Closed"} sub={lim != null && lim >= 0 ? `${fmtNum(used)} of ${fmtNum(lim)} this month` : undefined} />
+        </div>
+        <Card title="Present and share">
+          <div className="space-y-2">
+            <Link to={`/codes/${qr.id}/present`} target="_blank" rel="noopener"><Button className="w-full">Present live results ↗</Button></Link>
+            {s.can("qr:write") && <Button variant="secondary" className="w-full" loading={toggle.isPending} onClick={() => toggle.mutate()}>{open ? "Close poll" : "Reopen poll"}</Button>}
+            {canExport
+              ? <Button variant="secondary" className="w-full" onClick={async () => { try { saveBlob(await api.pollResponsesCsv(qr.id), `${slug(qr.name)}-responses.csv`); } catch (e) { toast(errorMessage(e), "error"); } }}>Download CSV</Button>
+              : <Link to="/billing" title="CSV export needs the Starter plan or higher"><Button variant="ghost" className="w-full text-slate-400">🔒 Download CSV</Button></Link>}
+            {s.can("qr:delete") && <Button variant="ghost" className="w-full text-red-600" disabled={!r.data?.total} onClick={() => setClear(true)}>Clear all responses</Button>}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">Open the live view on the projector. It updates every few seconds.</p>
+        </Card>
+      </div>
+      <div>
+        {r.isLoading ? <Loading /> : r.error ? <ErrorBox error={r.error} onRetry={() => r.refetch()} /> : r.data!.total === 0
+          ? <Card><p className="py-8 text-center text-slate-600">No responses yet. Show the QR code to your participants, or open the short link on your phone to try it: <code className="text-sm">{qr.shortUrl}</code></p></Card>
+          : <PollSummary results={r.data!} />}
+      </div>
+      <Confirm open={clear} onClose={() => setClear(false)} danger title="Clear all responses?" confirmLabel="Clear responses" loading={wipe.isPending} onConfirm={() => wipe.mutate()}
+        message="Every answer to this poll is deleted for good. Download the CSV first if you need a copy. The QR code and questions stay, and everyone can answer again, so you can reuse it at your next meeting." />
+    </div>
   );
 }
 

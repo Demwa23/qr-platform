@@ -10,11 +10,12 @@ import { ContentForm, DEFAULT_PAYLOADS, validatePayload } from "../components/Co
 import { Studio } from "../components/Studio";
 import { errorMessage, isPlanLimit } from "../lib/util";
 
-export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", pay: "💳" };
+export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳" };
 const DESCRIPTIONS: Record<QrType, string> = {
   url: "Open a website or landing page", text: "Show a short message", email: "Start an email", phone: "Call a number", sms: "Send a text message",
   wifi: "Join a Wi-Fi network", vcard: "Save a contact", geo: "Open a map location", event: "Add to calendar",
   product: "Product page with photos, specs and documents", social: "All your social links on one page", document: "Share a PDF menu, brochure or certificate",
+  poll: "Meeting polls and feedback, answered without sign-in",
   pay: "Customers pay your Till or Paybill by M-Pesa",
 };
 

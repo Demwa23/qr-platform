@@ -21,9 +21,10 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 | Subscription lifecycle: upgrade with credit, scheduled downgrade, cancel and resume, auto-renew, reminders, grace, expiry | `billing-commercial.test.ts`, `billing.test.ts` |
 | Payments: M-Pesa STK push (verified with STK Query), Stripe subscriptions (signed webhooks), server-side quotes and promos, invoices and PDF receipts, refunds, VAT line | `billing.test.ts`, `billing-commercial.test.ts`, `site.test.ts`, `platform.test.ts` |
 | Plan enforcement in the API (402) for every limit and feature | All API suites, e2e (Free plan destination lock) |
-| 12 QR types incl. product pages, social links, hosted PDF documents | `qr.test.ts`, `commercial.test.ts` |
+| 13 QR types incl. polls, product pages, social links, hosted PDF documents | `qr.test.ts`, `commercial.test.ts` |
 | QR management: folders, tags, categories, search and filters, duplicate, archive, pause, expiry, owner, bulk edit, CSV/XLSX export, history | `qr.test.ts`, `commercial.test.ts`, e2e |
 | Bulk: Excel/CSV, column mapping, preview, duplicate detection, background job with progress, failed-rows CSV, ZIP | `bulk.test.ts`, `bulk-import.test.ts`, e2e wizard |
+| Poll / feedback codes: question builder (choice, checkboxes, rating, text), anonymous answer page with no sign-in, one answer per device, spam and flood protection, live results, projector screen, CSV export, clear between meetings, plan limits; web and mobile | `polls.test.ts`, `poll.test.ts` (shared), mobile unit test, e2e `poll.spec.ts` |
 | Products module (public page without private data) | `commercial.test.ts` |
 | Campaigns with goals, budgets, reports and comparison | `commercial.test.ts`, `platform.test.ts` |
 | Branches and scoped branch managers; agency clients with white-label | `commercial.test.ts` |
@@ -42,14 +43,14 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 
 | Suite | Result |
 |---|---|
-| Shared package (vitest) | 17 / 17 passed |
-| API integration against PostgreSQL 16 (vitest) | 111 / 111 passed, in 15 files (2026-12-20) |
-| Mobile unit (vitest) | 6 / 6 passed |
+| Shared package (vitest) | 24 / 24 passed |
+| API integration against PostgreSQL 16 (vitest) | 118 / 118 passed, in 16 files (2026-12-20) |
+| Mobile unit (vitest) | 7 / 7 passed |
 | Type check: shared, API, web, mobile | 0 errors |
 | Mobile lint (`expo lint`) | 0 problems |
 | Web production build | OK; pre-rendered HTML for each public page |
 | Mobile web export | OK |
-| Browser e2e (Playwright, Chrome) | 11 / 11 desktop and phone-layout specs passed on 2026-12-20, including the new Pay code flow (the mobile-app spec was not re-run) |
+| Browser e2e (Playwright, Chrome) | 12 / 12 desktop and phone-layout specs passed on 2026-12-20, including the poll and Pay code flows (the mobile-app spec was not re-run) |
 
 ## Known limitations
 

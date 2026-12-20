@@ -62,6 +62,10 @@ export interface PlanLimits {
   apiRequestsPerMonth: number;
   prioritySupport: boolean;
   reports: boolean;
+  /** Poll / feedback codes: questions per poll, responses per month across the workspace, CSV export of answers. */
+  pollQuestions: number;
+  pollResponsesPerMonth: number;
+  pollExport: boolean;
   /** M-Pesa Till/Paybill accounts a workspace can connect for Pay codes. */
   maxPaymentAccounts: number;
   /** Customer payment requests (STK pushes) per calendar month. */
@@ -75,6 +79,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   customLogo: false, editableDestinations: false, exportFormats: ["png"], advancedAnalytics: false, campaigns: false, folders: false,
   maxProducts: 1, maxBranches: 0, maxClients: 0, whiteLabel: false, removeBranding: false, customBranding: false, excelImport: false,
   apiRequestsPerMonth: 0, prioritySupport: false, reports: false,
+  pollQuestions: 5, pollResponsesPerMonth: 100, pollExport: false,
   maxPaymentAccounts: 1, paymentRequestsPerMonth: 50, paymentsExport: false,
 };
 
@@ -86,6 +91,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   folders: "Folders", maxProducts: "Product pages", maxBranches: "Branches", maxClients: "Agency client accounts", whiteLabel: "White-label",
   removeBranding: "Remove QR Nexus branding", customBranding: "Custom branding on hosted pages", excelImport: "Excel and CSV import",
   apiRequestsPerMonth: "API requests per month", prioritySupport: "Priority support", reports: "Downloadable reports",
+  pollQuestions: "Questions per poll", pollResponsesPerMonth: "Poll responses per month", pollExport: "Poll results CSV export",
   maxPaymentAccounts: "M-Pesa payment accounts", paymentRequestsPerMonth: "Customer payments per month", paymentsExport: "Payments CSV export",
 };
 
@@ -273,6 +279,7 @@ export interface Usage {
   branches?: number;
   clients?: number;
   apiRequestsThisMonth?: number;
+  pollResponsesThisMonth?: number;
   paymentRequestsThisMonth?: number;
   paymentAccounts?: number;
 }

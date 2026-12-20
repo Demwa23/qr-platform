@@ -29,6 +29,16 @@ These prices and limits are the starting values. The owner should confirm them b
 
 The retired "Pro" plan from the first release is hidden, and its subscribers are moved to Starter with their paid period kept.
 
+### Poll limits (added by `migrations/005_polls.sql`)
+
+| Plan | Questions per poll | Responses per month (whole workspace) | CSV export |
+|---|---|---|---|
+| Free | 5 | 100 | No |
+| Starter | 15 | 2,000 | Yes |
+| Business | 30 | 25,000 | Yes |
+| Enterprise | 50 | Unlimited | Yes |
+
+Poll codes are dynamic codes, so they also count toward `maxDynamicQr`. When the monthly quota is used up, participants see "this poll can't take more answers" and owners and admins get one notification and email per month.
 ### Pay code limits (added by `migrations/006_shop_payments.sql`)
 
 | | Free | Starter | Business | Enterprise |

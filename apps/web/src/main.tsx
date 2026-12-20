@@ -13,6 +13,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Codes = lazy(() => import("./pages/Codes"));
 const CreateCode = lazy(() => import("./pages/CreateCode"));
 const CodeDetail = lazy(() => import("./pages/CodeDetail"));
+const PollPresent = lazy(() => import("./pages/PollPresent"));
 const Payments = lazy(() => import("./pages/Payments"));
 
 const Bulk = lazy(() => import("./pages/Bulk"));
@@ -71,6 +72,7 @@ createRoot(document.getElementById("root")!).render(
                 <Route path="/verify-email" element={<VerifyEmail />} />
                 <Route path="/accept-invite" element={<AcceptInvite />} />
                 <Route element={<RequireAuth />}>
+                  <Route path="/codes/:id/present" element={<PollPresent />} />
                   <Route element={<AppLayout />}>
                     <Route path="/dashboard" element={<Dashboard />} />
                     <Route path="/codes" element={<Codes />} />
