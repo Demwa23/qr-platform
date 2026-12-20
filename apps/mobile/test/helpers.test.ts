@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeContent, validatePayload } from "@qr/shared";
+import { DEFAULT_PAYLOADS, encodeContent, validatePayload } from "@qr/shared";
 import { fromApiPayload, toApiPayload } from "../src/lib/payload";
 import { shortCodeFrom } from "../src/lib/links";
 
@@ -41,5 +41,17 @@ describe("shortCodeFrom", () => {
     expect(shortCodeFrom("https://example.com/r/abc")).toBeNull();
     expect(shortCodeFrom("https://evil.test/r/AbC123xy", "https://qr.example.com/r/zzzz9999")).toBeNull();
     expect(shortCodeFrom("https://qr.example.com/r/AbC123xy", "https://qr.example.com/r/zzzz9999")).toBe("AbC123xy");
+  });
+});
+
+describe("poll payload", () => {
+  it("the default poll from the builder needs a title and question text, then validates unchanged", () => {
+    const fresh = DEFAULT_PAYLOADS.poll as any;
+    const errs = validatePayload("poll", toApiPayload("poll", fresh));
+    expect(errs.title).toBeTruthy();
+    expect(errs["questions.0.label"]).toBeTruthy();
+    const filled = { ...fresh, title: "Sync", questions: [{ ...fresh.questions[0], label: "Day?", options: ["Mon", "Tue"] }] };
+    expect(toApiPayload("poll", filled)).toBe(filled);
+    expect(validatePayload("poll", filled)).toEqual({});
   });
 });

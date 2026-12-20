@@ -25,6 +25,7 @@ const limitsSchema = z.object({
   advancedAnalytics: z.boolean(), campaigns: z.boolean(), folders: z.boolean(), maxProducts: z.number().int().min(-1), maxBranches: z.number().int().min(-1),
   maxClients: z.number().int().min(-1), whiteLabel: z.boolean(), removeBranding: z.boolean(), customBranding: z.boolean(), excelImport: z.boolean(),
   apiRequestsPerMonth: z.number().int().min(-1), prioritySupport: z.boolean(), reports: z.boolean(),
+  pollQuestions: z.number().int().min(-1), pollResponsesPerMonth: z.number().int().min(-1), pollExport: z.boolean(),
 }).partial();
 
 export const planBody = z.object({

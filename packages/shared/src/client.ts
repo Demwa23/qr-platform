@@ -1,4 +1,5 @@
 import type { QrType } from "./content.js";
+import type { PollResults } from "./poll.js";
 import type { QrStyleInput } from "./style.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
@@ -175,6 +176,9 @@ export class QrApi {
   async previewQr(b: { type: QrType; payload: Record<string, unknown>; style?: QrStyleInput; kind?: QrKind; format?: "png" | "svg"; size?: number }): Promise<Blob> {
     return (await this.raw("POST", "/qr/preview", { body: b })).blob();
   }
+  pollResults(id: string) { return this.req<PollResults>("GET", `/qr/${id}/poll/results`); }
+  async pollResponsesCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/poll/responses.csv`)).blob(); }
+  clearPollResponses(id: string) { return this.req<{ ok: true; deleted: number }>("DELETE", `/qr/${id}/poll/responses`); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();
   }
