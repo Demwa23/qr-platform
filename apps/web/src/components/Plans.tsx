@@ -63,6 +63,8 @@ const ROWS: Row[] = [
   { group: "Business tools", label: "Staff on attendance", get: (l) => limitText(l.attendanceStaff) },
   { group: "Business tools", label: "Event tickets per month", get: (l) => limitText(l.ticketsPerMonth) },
   { group: "Business tools", label: "Tracked stock items and assets", get: (l) => limitText(l.inventoryItems) },
+  { group: "Business tools", label: "Saved barcodes (Code 128, EAN-13, UPC, Code 39, ITF-14)", get: (l) => limitText(l.barcodes) },
+  { group: "Business tools", label: "Bulk barcodes from Excel or CSV", get: (l) => (l.barcodeBulkRows === 0 ? yes(false) : `${limitText(l.barcodeBulkRows)} per import`) },
   { group: "Business tools", label: "Queue tickets per month", get: (l) => limitText(l.queueTicketsPerMonth) },
   { group: "Business tools", label: "SMS alerts per month", get: (l) => (l.smsPerMonth === 0 ? "—" : limitText(l.smsPerMonth)) },
   { group: "Business tools", label: "CSV export (orders, reviews, attendance and more)", get: (l) => yes(l.solutionsExport) },

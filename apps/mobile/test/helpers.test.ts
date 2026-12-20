@@ -55,3 +55,15 @@ describe("poll payload", () => {
     expect(validatePayload("poll", filled)).toEqual({});
   });
 });
+
+describe("barcode scanning helpers", () => {
+  it("names camera barcode types and tells QR from striped barcodes", async () => {
+    const { isLinear, scanTypeName, SCAN_TYPES } = await import("../src/lib/barcodes.names");
+    expect(SCAN_TYPES).toEqual(expect.arrayContaining(["qr", "ean13", "upc_a", "code128", "code39", "itf14"]));
+    expect(scanTypeName("ean13")).toBe("EAN-13");
+    expect(scanTypeName("CODE128")).toBe("Code 128");
+    expect(scanTypeName(undefined)).toBe("Barcode");
+    expect(isLinear("qr")).toBe(false);
+    expect(isLinear("itf14")).toBe(true);
+  });
+});

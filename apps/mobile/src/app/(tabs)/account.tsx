@@ -46,6 +46,7 @@ export default function Account() {
           </View>
         )}
         <Button title="Plan & billing" variant="secondary" onPress={() => router.push("/billing")} style={{ marginTop: 10 }} />
+        <Button title="Barcodes" variant="secondary" onPress={() => router.push("/barcodes")} style={{ marginTop: 8 }} />
       </Card>
 
       <Card>

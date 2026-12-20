@@ -31,6 +31,7 @@ import { queuePublicRoutes } from "./routes/queuePublic.js";
 import { queueRoutes } from "./routes/queue.js";
 import { inventoryPublicRoutes } from "./routes/inventoryPublic.js";
 import { inventoryRoutes } from "./routes/inventory.js";
+import { barcodeRoutes } from "./routes/barcodes.js";
 import { ticketPublicRoutes } from "./routes/ticketPublic.js";
 import { ticketRoutes } from "./routes/tickets.js";
 import { attendancePublicRoutes } from "./routes/attendancePublic.js";
@@ -116,6 +117,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(menuRoutes);
       await api.register(queueRoutes);
       await api.register(inventoryRoutes);
+      await api.register(barcodeRoutes);
       await api.register(ticketRoutes);
       await api.register(attendanceRoutes);
       await api.register(verifyRoutes);

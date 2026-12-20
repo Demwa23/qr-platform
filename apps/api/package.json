@@ -52,6 +52,7 @@
     "@types/pngjs": "*",
     "@types/ua-parser-js": "^0.7.39",
     "@types/yauzl": "*",
+    "@zxing/library": "^0.23.0",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.16",

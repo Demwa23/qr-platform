@@ -131,6 +131,7 @@ export default function Billing() {
             <UsageBar label="Queue tickets" used={u.queueTicketsThisMonth ?? 0} limit={l.queueTicketsPerMonth} />
             <UsageBar label="SMS sent" used={u.smsThisMonth ?? 0} limit={l.smsPerMonth} />
             <UsageBar label="Stock items and assets" used={u.inventoryItems ?? 0} limit={l.inventoryItems} />
+            <UsageBar label="Saved barcodes" used={u.barcodes ?? 0} limit={l.barcodes} />
             <UsageBar label="Event tickets" used={u.ticketsThisMonth ?? 0} limit={l.ticketsPerMonth} />
             <UsageBar label="Staff on attendance" used={u.attendanceStaff ?? 0} limit={l.attendanceStaff} />
             <UsageBar label="Product verification labels" used={u.verifySerials ?? 0} limit={l.verifySerials} />

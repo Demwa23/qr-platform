@@ -4,7 +4,25 @@ import { ASSET_STATUS_LABELS, ASSET_STATUSES, MOVEMENT_LABELS, type AssetStatus,
 import { Badge, Button, Card, ErrorBox, Field, Input, Loading, Pagination, Select, Stat, Textarea, useToast } from "../components/ui";
 import { api, useSession } from "../lib/session";
 import { errorMessage, fmtDateTime, saveBlob, slug } from "../lib/util";
+import { Link } from "react-router-dom";
 import { Check, ExportButton, StaffPinCard } from "./common";
+
+/** Striped barcodes (Code 128) for items, for shelves and bins; scanning one in the app updates the item. */
+function MakeBarcodes({ qrId, ids }: { qrId: string; ids: string[] }) {
+  const toast = useToast();
+  const [done, setDone] = useState<number | null>(null);
+  const m = useMutation({
+    mutationFn: () => api.barcodesFromInventory({ qrId, itemIds: ids.length ? ids : undefined }),
+    onSuccess: (r) => setDone(r.created),
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  return (
+    <div className="space-y-1">
+      <Button variant="secondary" className="w-full" loading={m.isPending} onClick={() => m.mutate()}>{ids.length ? `Make barcodes for ${ids.length} selected` : "Make barcodes for all items"}</Button>
+      {done !== null && <p className="text-xs text-slate-600">{done ? `${done} barcode${done === 1 ? "" : "s"} made.` : "These items already have barcodes."} <Link className="text-blue-600" to="/barcodes?linked=true">Print them on the Barcodes page</Link>. Scanning one in the app updates the item.</p>}
+    </div>
+  );
+}
 
 type V = Record<string, any>;
 
@@ -163,6 +181,7 @@ export function InventoryTab({ qr }: { qr: QrCode }) {
         {d && d.assets > 0 && <Card title="Assets"><div className="space-y-1 text-sm">{ASSET_STATUSES.map((x) => <div key={x} className="flex justify-between"><span>{ASSET_STATUS_LABELS[x]}</span><span>{d.byStatus[x] ?? 0}</span></div>)}</div></Card>}
         <StaffPinCard qrId={qr.id} purpose="Staff scan an item's label and enter this PIN to update it. They stay signed in on that phone for 8 hours; changing the PIN signs everyone out." />
         <Button variant="secondary" className="w-full" loading={printing} onClick={print}>{sel.size ? `Print ${sel.size} selected label${sel.size === 1 ? "" : "s"}` : "Print all labels (PDF)"}</Button>
+        {s.can("qr:write") && <MakeBarcodes qrId={qr.id} ids={[...sel]} />}
         <ExportButton label="Download items CSV" file={`${slug(qr.name)}-items.csv`} fetcher={() => api.inventoryItemsCsv(qr.id)} />
         <ExportButton label="Download history CSV" file={`${slug(qr.name)}-movements.csv`} fetcher={() => api.inventoryMovementsCsv(qr.id)} />
       </div>

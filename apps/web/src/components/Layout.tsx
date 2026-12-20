@@ -48,6 +48,7 @@ const nav = [
   { to: "/campaigns", label: "Campaigns", icon: "⚑" },
   { to: "/templates", label: "Studio templates", icon: "◐" },
   { to: "/bulk", label: "Bulk generate", icon: "☰" },
+  { to: "/barcodes", label: "Barcodes", icon: "▥" },
   { to: "/analytics", label: "Analytics", icon: "◔" },
   { to: "/scanner", label: "Scanner", icon: "⌖" },
 ];

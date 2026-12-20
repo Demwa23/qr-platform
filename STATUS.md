@@ -38,24 +38,26 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 | Mobile app: rebrand, product/social/document codes, annual billing with quotes and promos, downgrades, cancel/resume, auto-renew, invoice PDFs | Type check, lint, unit tests, e2e of the app's web build |
 | Pay codes: shops take M-Pesa payments by QR into their own Till or Paybill (per-workspace Daraja keys encrypted at rest, STK push, callbacks confirmed by STK Query, payments dashboard, CSV, plan limits, web and mobile) | `shop-payments.test.ts` (22 tests), `pay.test.ts`, e2e `pay.spec.ts` |
 | Eight business tools (docs/SOLUTIONS.md): restaurant menus with table ordering and M-Pesa, reviews and complaints, loyalty stamp cards, anti-counterfeit verification, staff attendance, event tickets with M-Pesa and gate check-in, asset and stock tracking, queue tickets with SMS; web and mobile screens, plan limits, CSV export | `menus`, `reviews`, `loyalty`, `verify`, `attendance`, `tickets`, `inventory`, `queue` API tests; shared unit tests; e2e `queue.spec.ts` |
+| Barcodes (docs/BARCODES.md): Code 128, EAN-13, UPC-A, Code 39, ITF-14 with GS1 check digits; single, Excel/CSV import with preview, numbered batches, barcodes for stock items; PDF labels on 6 A4 sheet sizes and 5 thermal roll sizes, PNG, SVG, ZIP; link to stock items so a scan in the app or web Scanner receives, issues or counts stock; GS1 Kenya guidance; plan limits; web and mobile | `barcodes.test.ts` (every type rendered to PNG and to PDF labels, rasterised and decoded with zxing), `barcode.test.ts` (shared), mobile unit test, e2e `barcodes.spec.ts` |
 | Docker image and Compose stack | Rebuilt and booted on 2026-12-19: migrations 001–004 applied, health ok, pricing page and robots served, sign-up, dynamic redirect, 402 gating and annual quote checked, worker running |
 
 ## Test results (latest run)
 
 | Suite | Result |
 |---|---|
-| Shared package (vitest) | 41 / 41 passed |
-| API integration against PostgreSQL 16 (vitest) | 153 / 153 passed, in 26 files (2026-12-20) |
-| Mobile unit (vitest) | 7 / 7 passed |
+| Shared package (vitest) | 53 / 53 passed (2026-12-20) |
+| API integration against PostgreSQL 16 (vitest) | 157 / 157 passed, in 27 files (2026-12-20) |
+| Mobile unit (vitest) | 8 / 8 passed |
 | Type check: shared, API, web, mobile | 0 errors |
 | Mobile lint (`expo lint`) | 0 problems |
 | Web production build | OK; pre-rendered HTML for each public page |
 | Mobile web export | OK |
-| Browser e2e (Playwright, Chrome) | 14 / 14 desktop specs passed on 2026-12-20, including poll, Pay code and queue flows (phone-layout and mobile-app specs were not re-run) |
+| Browser e2e (Playwright, Chrome) | 15 desktop specs on 2026-12-20 (new `barcodes.spec.ts` included): 13 passed in one full run; `barcodes` and `queue` hit the API's per-IP rate limit late in that run ("Too many requests" on screen) and both passed when re-run. Phone-layout and mobile-app specs were not re-run |
 
 ## Known limitations
 
 - **Queue SMS:** sending was tested against a simulated Africa's Talking API. Real texts need `SMS_PROVIDER=africastalking`, `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` (docs/ENVIRONMENT.md). Without them queues work, with no SMS.
+- **Barcodes:** scanning was tested by decoding rendered PNGs and rasterised label PDFs with zxing and in the web Scanner, not with a handheld scanner or a phone camera. Print one label and test-scan it before a full run, and print at 100% scale. GS1 numbers must be bought from GS1 Kenya; the app only prints them.
 - **Business tools:** browser e2e covers the queue only; the other seven tools are covered by API integration tests and type checks. Mobile screens were type-checked and linted, not run on a device.
 
 - **Pay codes:** tested against simulated Daraja responses. Real STK pushes need a shop's own Daraja app (sandbox keys work for a trial). Card payments for shops are not included: taking card money for shops needs Stripe Connect, so the shop is the merchant of record.

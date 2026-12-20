@@ -28,6 +28,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="code/[id]" options={{ title: "QR code" }} />
             <Stack.Screen name="billing" options={{ title: "Plan & billing" }} />
+            <Stack.Screen name="barcodes" options={{ title: "Barcodes" }} />
           </Stack>
         </SessionProvider>
       </QueryClientProvider>

@@ -40,6 +40,15 @@ export async function notify(
 
 /** Run `fn` once per (org, mark): used so threshold alerts and reminders are not repeated. */
 export async function once(db: Db, orgId: string, mark: string, fn: () => Promise<void>): Promise<boolean> {
+  // Marks are platform-internal (RLS: system only). From a member's org-scoped transaction (e.g. a stock movement made in
+  // the dashboard or by a barcode scan), record the mark through the system connection instead of failing the request.
+  const bypass = (await one(db, `SELECT app_bypass() AS b`))?.b;
+  if (!bypass) {
+    const fresh = await system(async (sys) => ((await sys.query(`INSERT INTO notification_marks (org_id, mark) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [orgId, mark])).rowCount ?? 0) > 0);
+    if (!fresh) return false;
+    await fn();
+    return true;
+  }
   const r = await db.query(`INSERT INTO notification_marks (org_id, mark) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [orgId, mark]);
   if (!r.rowCount) return false;
   await fn();

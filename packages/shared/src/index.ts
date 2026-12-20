@@ -15,3 +15,4 @@ export * from "./attendance.js";
 export * from "./tickets.js";
 export * from "./inventory.js";
 export * from "./queue.js";
+export * from "./barcode.js";
