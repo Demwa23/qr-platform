@@ -78,6 +78,8 @@ export interface PlanLimits {
   menuOrdersPerMonth: number;
   /** Reviews and complaints received per month across the workspace. */
   feedbackPerMonth: number;
+  /** Loyalty card holders across the workspace. */
+  loyaltyMembers: number;
 }
 
 /** Safe defaults for any key missing from a stored plan (keeps older plan rows valid). */
@@ -90,6 +92,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   maxPaymentAccounts: 1, paymentRequestsPerMonth: 50, paymentsExport: false,
   solutionsExport: false,
   menuItems: 30, menuOrdersPerMonth: 100,
+  loyaltyMembers: 50,
   feedbackPerMonth: 50,
 };
 
@@ -105,6 +108,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   maxPaymentAccounts: "M-Pesa payment accounts", paymentRequestsPerMonth: "Customer payments per month", paymentsExport: "Payments CSV export",
   solutionsExport: "Business tools CSV export",
   menuItems: "Dishes per menu", menuOrdersPerMonth: "Menu orders per month",
+  loyaltyMembers: "Loyalty card members",
   feedbackPerMonth: "Reviews and complaints per month",
 };
 
@@ -299,6 +303,7 @@ export interface Usage {
   paymentAccounts?: number;
   menuOrdersThisMonth?: number;
   feedbackThisMonth?: number;
+  loyaltyMembers?: number;
 }
 
 export interface Branch { id: string; name: string; code: string | null; address: string | null; city: string | null; country: string | null; phone: string | null; email: string | null; isActive: boolean; qrCount?: number; createdAt: string }

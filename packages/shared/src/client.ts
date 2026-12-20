@@ -4,6 +4,7 @@ import type { QrStyleInput } from "./style.js";
 import type { PageTemplate } from "./pageTemplates.js";
 import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
 import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
+import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
 import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
@@ -195,6 +196,15 @@ export class QrApi {
   updateFeedback(id: string, entryId: string, b: { status?: FeedbackStatus; response?: string | null; internalNote?: string | null }) { return this.req<FeedbackEntry>("PATCH", `/qr/${id}/feedback/${entryId}`, { body: b }); }
   async feedbackCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/feedback.csv`)).blob(); }
   async menuTableCards(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/menu/table-cards.pdf`)).blob(); }
+  // ---------- staff PIN (loyalty, tickets, stock) ----------
+  staffPin(id: string) { return this.req<{ set: boolean; updatedAt: string | null }>("GET", `/qr/${id}/staff-pin`); }
+  setStaffPin(id: string, pin: string | null) { return this.req<{ set: boolean; updatedAt: string | null }>("PUT", `/qr/${id}/staff-pin`, { body: { pin } }); }
+  // ---------- loyalty cards ----------
+  loyaltyMembers(id: string, q: { search?: string; ready?: boolean; page?: number; pageSize?: number } = {}) { return this.req<Paginated<LoyaltyMember>>("GET", `/qr/${id}/loyalty/members`, { query: q as Query }); }
+  loyaltySummary(id: string) { return this.req<LoyaltySummary>("GET", `/qr/${id}/loyalty/summary`); }
+  loyaltyMemberEvents(id: string, cardId: string) { return this.req<{ items: LoyaltyEvent[] }>("GET", `/qr/${id}/loyalty/members/${cardId}/events`); }
+  loyaltyAction(id: string, cardId: string, action: "stamp" | "redeem", count = 1) { return this.req<LoyaltyMember>("POST", `/qr/${id}/loyalty/members/${cardId}/${action}`, { body: { count } }); }
+  async loyaltyMembersCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/loyalty/members.csv`)).blob(); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();
   }

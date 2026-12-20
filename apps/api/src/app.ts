@@ -27,6 +27,9 @@ import { payPublicRoutes } from "./routes/payPublic.js";
 import { shopPaymentRoutes } from "./routes/shopPayments.js";
 import { menuPublicRoutes } from "./routes/menuPublic.js";
 import { menuRoutes } from "./routes/menus.js";
+import { loyaltyPublicRoutes } from "./routes/loyaltyPublic.js";
+import { loyaltyRoutes } from "./routes/loyalty.js";
+import { staffPinRoutes } from "./routes/staffPin.js";
 import { reviewPublicRoutes } from "./routes/reviewPublic.js";
 import { reviewRoutes } from "./routes/reviews.js";
 
@@ -79,6 +82,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(publicRoutes);
   await app.register(payPublicRoutes);
   await app.register(menuPublicRoutes);
+  await app.register(loyaltyPublicRoutes);
   await app.register(reviewPublicRoutes);
   await app.register(
     async (api) => {
@@ -95,6 +99,8 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(pollRoutes);
       await api.register(shopPaymentRoutes);
       await api.register(menuRoutes);
+      await api.register(loyaltyRoutes);
+      await api.register(staffPinRoutes);
       await api.register(reviewRoutes);
     },
     { prefix: "/api/v1" },

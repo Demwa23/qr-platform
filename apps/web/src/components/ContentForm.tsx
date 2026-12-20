@@ -9,6 +9,7 @@ import { PollBuilder } from "./PollBuilder";
 import { CardForm } from "./CardForm";
 import { PayForm } from "./PayForm";
 import { MenuBuilder } from "../features/menu";
+import { LoyaltyForm } from "../features/loyalty";
 import { ReviewForm } from "../features/reviews";
 
 const NETWORK_LABELS: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X (Twitter)", tiktok: "TikTok", linkedin: "LinkedIn", youtube: "YouTube", whatsapp: "WhatsApp", telegram: "Telegram", website: "Website", other: "Other link" };
@@ -105,6 +106,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
       return <PayForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "menu":
       return <MenuBuilder value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "loyalty":
+      return <LoyaltyForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "review":
       return <ReviewForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "product":

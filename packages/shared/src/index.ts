@@ -9,3 +9,4 @@ export * from "./card.js";
 export * from "./pageTemplates.js";
 export * from "./menu.js";
 export * from "./feedback.js";
+export * from "./loyalty.js";

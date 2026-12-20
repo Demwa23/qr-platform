@@ -19,6 +19,7 @@ import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, su
 import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
 import { payPage } from "./payPublic.js";
 import { menuPage } from "./menuPublic.js";
+import { loyaltyPage } from "./loyaltyPublic.js";
 import { reviewPage } from "./reviewPublic.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -318,6 +319,8 @@ export async function publicRoutes(app: FastifyInstance) {
         return payPage(reply, code, qr, look);
       case "menu":
         return menuPage(req, reply, code, qr, look);
+      case "loyalty":
+        return loyaltyPage(req, reply, code, qr, look);
       case "review":
         return reviewPage(req, reply, code, qr, look);
       default:

@@ -74,3 +74,33 @@ per code. After a high rating the page can invite the customer to post on Google
 | Starter | 1,000 |
 | Business | 10,000 |
 | Enterprise | Unlimited |
+
+## Loyalty stamp cards (type `loyalty`)
+
+Payload: `{ title, reward, stampsRequired (2–30), description, maxStampsPerDay (1–10), acceptingMembers, terms }` (`packages/shared/src/loyalty.ts`).
+
+A customer scans the shop's code once and enters a phone number (and optional name). The card lives on their phone
+behind a private cookie link; scanning the code again opens their card. At the counter staff type the code's **staff
+PIN** on the customer's card to add stamps or hand over the reward when the card is full. The PIN is set by owners and
+admins on the code page (`PUT /qr/:id/staff-pin`), stored as a scrypt hash, and locks for 15 minutes after 8 wrong
+tries. A card can be stamped at most `maxStampsPerDay` times a day, whoever stamps it. A number that already has a card
+can only be restored on a new phone with the staff PIN. Staff can also find members by phone, name or card number on
+the dashboard or in the mobile app and stamp or redeem there (audited).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET / POST | /r/:code, /r/:code/join | Join form, or the customer's own card. |
+| POST | /r/:code/stamp | Staff PIN + `action` stamp/redeem (+ `count`). |
+| GET / PUT | /api/v1/qr/:id/staff-pin | `{set, updatedAt}`; PUT `{pin}` (null removes) needs owner/admin. |
+| GET | /api/v1/qr/:id/loyalty/members | `search`, `ready`, paging. |
+| GET | /api/v1/qr/:id/loyalty/summary | Members, new this month, stamps today/month, rewards ready/redeemed. |
+| GET | /api/v1/qr/:id/loyalty/members/:cardId/events | Stamp history. |
+| POST | /api/v1/qr/:id/loyalty/members/:cardId/stamp \| redeem | `{count}` for stamps. Editors and up. |
+| GET | /api/v1/qr/:id/loyalty/members.csv | Needs `solutionsExport`. |
+
+| Plan | Loyalty members per code workspace |
+|---|---|
+| Free | 50 |
+| Starter | 1,000 |
+| Business | 10,000 |
+| Enterprise | Unlimited |
