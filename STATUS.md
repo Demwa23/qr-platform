@@ -1,6 +1,6 @@
 # Development status: QR Nexus
 
-_Last updated: 2026-12-19. Every result below comes from a real run in the development environment, not an estimate._
+_Last updated: 2026-12-20. Every result below comes from a real run in the development environment, not an estimate._
 
 ## Summary
 
@@ -37,22 +37,26 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 | Onboarding checklist, usage warnings, upgrade prompts | e2e, `site.test.ts` |
 | Mobile app: rebrand, product/social/document codes, annual billing with quotes and promos, downgrades, cancel/resume, auto-renew, invoice PDFs | Type check, lint, unit tests, e2e of the app's web build |
 | Pay codes: shops take M-Pesa payments by QR into their own Till or Paybill (per-workspace Daraja keys encrypted at rest, STK push, callbacks confirmed by STK Query, payments dashboard, CSV, plan limits, web and mobile) | `shop-payments.test.ts` (22 tests), `pay.test.ts`, e2e `pay.spec.ts` |
+| Eight business tools (docs/SOLUTIONS.md): restaurant menus with table ordering and M-Pesa, reviews and complaints, loyalty stamp cards, anti-counterfeit verification, staff attendance, event tickets with M-Pesa and gate check-in, asset and stock tracking, queue tickets with SMS; web and mobile screens, plan limits, CSV export | `menus`, `reviews`, `loyalty`, `verify`, `attendance`, `tickets`, `inventory`, `queue` API tests; shared unit tests; e2e `queue.spec.ts` |
 | Docker image and Compose stack | Rebuilt and booted on 2026-12-19: migrations 001–004 applied, health ok, pricing page and robots served, sign-up, dynamic redirect, 402 gating and annual quote checked, worker running |
 
 ## Test results (latest run)
 
 | Suite | Result |
 |---|---|
-| Shared package (vitest) | 24 / 24 passed |
-| API integration against PostgreSQL 16 (vitest) | 118 / 118 passed, in 16 files (2026-12-20) |
+| Shared package (vitest) | 41 / 41 passed |
+| API integration against PostgreSQL 16 (vitest) | 153 / 153 passed, in 26 files (2026-12-20) |
 | Mobile unit (vitest) | 7 / 7 passed |
 | Type check: shared, API, web, mobile | 0 errors |
 | Mobile lint (`expo lint`) | 0 problems |
 | Web production build | OK; pre-rendered HTML for each public page |
 | Mobile web export | OK |
-| Browser e2e (Playwright, Chrome) | 12 / 12 desktop and phone-layout specs passed on 2026-12-20, including the poll and Pay code flows (the mobile-app spec was not re-run) |
+| Browser e2e (Playwright, Chrome) | 14 / 14 desktop specs passed on 2026-12-20, including poll, Pay code and queue flows (phone-layout and mobile-app specs were not re-run) |
 
 ## Known limitations
+
+- **Queue SMS:** sending was tested against a simulated Africa's Talking API. Real texts need `SMS_PROVIDER=africastalking`, `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` (docs/ENVIRONMENT.md). Without them queues work, with no SMS.
+- **Business tools:** browser e2e covers the queue only; the other seven tools are covered by API integration tests and type checks. Mobile screens were type-checked and linted, not run on a device.
 
 - **Pay codes:** tested against simulated Daraja responses. Real STK pushes need a shop's own Daraja app (sandbox keys work for a trial). Card payments for shops are not included: taking card money for shops needs Stripe Connect, so the shop is the merchant of record.
 - **Payments:** Stripe and M-Pesa were tested against simulated provider responses, not live sandbox accounts, because that needs your credentials.
@@ -79,8 +83,9 @@ Each item is described step by step in docs/ENVIRONMENT.md:
 3. Stripe: live keys, webhook and signing secret, customer portal.
 4. Safaricom Daraja: app credentials, go-live approval for your Paybill or Till, the passkey and a public HTTPS callback.
 5. ODPC registration as a data controller/processor, and legal review of the Privacy and Terms pages.
-6. Optional: an S3-compatible bucket, a MaxMind GeoLite2 database and Redis for multi-instance rate limits.
-7. App stores: Apple Developer Program, Google Play Console and an Expo account.
+6. Optional: an Africa's Talking account for queue SMS (`SMS_PROVIDER`, `AT_USERNAME`, `AT_API_KEY`, `AT_SENDER_ID`).
+7. Optional: an S3-compatible bucket, a MaxMind GeoLite2 database and Redis for multi-instance rate limits.
+8. App stores: Apple Developer Program, Google Play Console and an Expo account.
 
 ## Deployment readiness
 

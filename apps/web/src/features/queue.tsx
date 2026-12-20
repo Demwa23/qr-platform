@@ -151,7 +151,7 @@ export function QueueTab({ qr }: { qr: QrCode }) {
 function History({ qr, range, setRange, onRequeue }: { qr: QrCode; range: { from: string; to: string }; setRange: (r: { from: string; to: string }) => void; onRequeue: (t: QueueTicket) => void }) {
   const s = useSession();
   const [page, setPage] = useState(1);
-  const h = useQuery({ queryKey: ["queue", s.org?.id, qr.id, "history", range, page], queryFn: () => api.queueHistory(qr.id, { ...range, page, pageSize: 50 }) });
+  const h = useQuery({ queryKey: ["queue", s.org?.id, qr.id, "history", range, page], queryFn: () => api.queueHistory(qr.id, { ...range, page, pageSize: 50 }), refetchInterval: 15_000 });
   const today = eatToday();
   return (
     <Card title="History" actions={<div className="flex gap-2"><Input aria-label="From" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /><Input aria-label="To" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></div>}>
