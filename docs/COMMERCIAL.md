@@ -116,3 +116,5 @@ Replace them before launch. They appear in the site footer, Contact page, Help c
 
 ### Business tools limits
 Limits for menus, reviews, loyalty, verification serials, attendance staff, tickets, stock items and queues (and `solutionsExport`) are listed per tool in [SOLUTIONS.md](SOLUTIONS.md). Each tool's code is a dynamic code and counts toward `maxDynamicQr`.
+
+Barcodes (`barcodes`: 100 / 5,000 / 50,000 / unlimited saved; `barcodeBulkRows`: 0 / 1,000 / 10,000 / 20,000 per import) are described in [BARCODES.md](BARCODES.md).

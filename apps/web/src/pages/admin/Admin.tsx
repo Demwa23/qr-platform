@@ -213,6 +213,8 @@ const NUM_LIMITS: [keyof PlanLimits, string, string?][] = [
   ["queueTicketsPerMonth", "Queue tickets / month"],
   ["smsPerMonth", "SMS / month"],
   ["inventoryItems", "Stock items & assets"],
+  ["barcodes", "Saved barcodes"],
+  ["barcodeBulkRows", "Barcodes per import", "0 = off"],
   ["ticketsPerMonth", "Event tickets / month"],
   ["attendanceStaff", "Staff on attendance"],
   ["verifySerials", "Verification labels"],

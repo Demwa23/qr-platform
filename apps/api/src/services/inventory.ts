@@ -106,7 +106,7 @@ export async function updateItem(db: Db, qr: any, itemId: string, b: Partial<{ n
  * Record what happened to an item (receive, issue, count, move, status, assign, note) and update it. Runs in the
  * caller's transaction (dashboard: RLS-scoped; label page: system with the staff PIN session).
  */
-export async function applyMovement(db: Db, qr: any, itemId: string, m: MovementInput, by: { via: "dashboard" | "pin"; userId?: string | null; ip?: string }): Promise<{ item: InventoryItem; message: string }> {
+export async function applyMovement(db: Db, qr: any, itemId: string, m: MovementInput, by: { via: "dashboard" | "pin" | "barcode"; userId?: string | null; ip?: string }): Promise<{ item: InventoryItem; message: string }> {
   const it = await one(db, `SELECT * FROM inventory_items WHERE id=$1 AND qr_id=$2 AND active FOR UPDATE`, [itemId, qr.id]);
   if (!it) throw notFound("Item");
   const p = readInventory(qr);

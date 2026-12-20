@@ -7,6 +7,7 @@ import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
 import type { QueueTicket, QueueToday, SmsLog } from "./queue.js";
 import type { AssetStatus, InventoryItem, InventoryItemInput, InventoryMovement, InventorySummary, ItemKind, MovementInput } from "./inventory.js";
+import type { Barcode, BarcodeCheck, BarcodeImportResult, BarcodeLookup, BarcodeSequenceInput, BarcodeSummary, BarcodeInput, LabelPrintInput, LinkableItem, Symbology } from "./barcode.js";
 import type { CheckInResult, Ticket, TicketOrder, TicketOrderStatus, TicketSummary } from "./tickets.js";
 import type { AttendanceEvent, AttendanceStaff, AttendanceStaffInput, AttendanceToday, ClockKind, TimesheetRow } from "./attendance.js";
 import type { ReportStatus, VerifyBatch, VerifyBatchInput, VerifyCheck, VerifyReport, VerifyResult, VerifySerial, VerifySummary } from "./verify.js";
@@ -250,6 +251,26 @@ export class QrApi {
   async inventoryLabelsPdf(id: string, ids?: string[]): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/labels.pdf`, { query: ids?.length ? { ids: ids.join(",") } : {} })).blob(); }
   async inventoryItemsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/items.csv`)).blob(); }
   async inventoryMovementsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/movements.csv`)).blob(); }
+  // ---------- barcodes ----------
+  barcodes(q: { search?: string; symbology?: Symbology; batch?: string; linked?: boolean; itemId?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<Barcode>>("GET", "/barcodes", { query: q as Query }); }
+  barcodeSummary() { return this.req<BarcodeSummary>("GET", "/barcodes/summary"); }
+  checkBarcodeValue(symbology: Symbology, value: string) { return this.req<BarcodeCheck>("POST", "/barcodes/check", { body: { symbology, value } }); }
+  createBarcode(b: BarcodeInput) { return this.req<Barcode>("POST", "/barcodes", { body: b }); }
+  updateBarcode(id: string, b: { name?: string; extra?: string; batch?: string; itemId?: string | null }) { return this.req<Barcode>("PATCH", `/barcodes/${id}`, { body: b }); }
+  deleteBarcode(id: string) { return this.req<{ ok: true }>("DELETE", `/barcodes/${id}`); }
+  deleteBarcodes(ids: string[]) { return this.req<{ deleted: number }>("POST", "/barcodes/delete", { body: { ids } }); }
+  importBarcodes(file: Blob, filename: string, options: { symbology?: Symbology | "auto"; dryRun?: boolean; batch?: string }) { return this.upload<BarcodeImportResult>("/barcodes/import", file, filename, { options: JSON.stringify(options) }); }
+  importBarcodeRows(rows: Record<string, string>[], options: { symbology?: Symbology | "auto"; dryRun?: boolean; batch?: string }) { return this.req<BarcodeImportResult>("POST", "/barcodes/import", { body: { rows, options } }); }
+  barcodeSequence(b: BarcodeSequenceInput) { return this.req<BarcodeImportResult>("POST", "/barcodes/sequence", { body: b }); }
+  barcodesFromInventory(b: { qrId?: string; itemIds?: string[] } = {}) { return this.req<{ created: number; skipped: number }>("POST", "/barcodes/from-inventory", { body: b }); }
+  barcodeLinkableItems(search?: string) { return this.req<{ items: LinkableItem[] }>("GET", "/barcodes/items", { query: { search } }); }
+  lookupBarcode(code: string) { return this.req<BarcodeLookup>("GET", "/barcodes/lookup", { query: { code } }); }
+  barcodeStock(itemId: string, movement: MovementInput) { return this.req<{ item: InventoryItem; message: string }>("POST", "/barcodes/stock", { body: { itemId, movement } }); }
+  async barcodeImage(id: string, format: "png" | "svg", q: { scale?: number; text?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/barcodes/${id}/image.${format}`, { query: q as Query })).blob(); }
+  async renderBarcode(symbology: Symbology, value: string, format: "png" | "svg", q: { scale?: number; text?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/barcodes/render.${format}`, { query: { symbology, value, ...q } as Query })).blob(); }
+  async barcodeLabelsPdf(b: Omit<LabelPrintInput, "ids"> & { ids?: string[]; filter?: { search?: string; symbology?: Symbology; batch?: string; linked?: boolean; itemId?: string } }): Promise<Blob> { return (await this.raw("POST", "/barcodes/labels.pdf", { body: b })).blob(); }
+  async barcodesZip(b: { ids?: string[]; filter?: { search?: string; symbology?: Symbology; batch?: string }; format: "png" | "svg" }): Promise<Blob> { return (await this.raw("POST", "/barcodes/download.zip", { body: b })).blob(); }
+  async barcodesCsv(q: { search?: string; symbology?: Symbology; batch?: string } = {}): Promise<Blob> { return (await this.raw("GET", "/barcodes/export.csv", { query: q as Query })).blob(); }
   queueToday(id: string) { return this.req<QueueToday>("GET", `/qr/${id}/queue/today`); }
   queueNext(id: string, counter?: string | null) { return this.req<{ ticket: QueueTicket | null }>("POST", `/qr/${id}/queue/next`, { body: { counter: counter ?? null } }); }
   queueAction(id: string, ticketId: string, action: "call" | "recall" | "served" | "no_show" | "cancel" | "requeue", counter?: string | null) { return this.req<{ ticket: QueueTicket }>("PATCH", `/qr/${id}/queue/tickets/${ticketId}`, { body: { action, counter: counter ?? null } }); }

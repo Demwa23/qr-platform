@@ -3,8 +3,10 @@ import { Link } from "react-router-dom";
 import jsQR from "jsqr";
 import { api } from "../lib/session";
 import { Button, Card, PageHeader } from "../components/ui";
+import { decode1D } from "../lib/barcodeScan";
+import { ScanResultPanel } from "./Barcodes";
 
-interface Result { text: string; at: number }
+interface Result { text: string; at: number; format?: string }
 
 function decodeImageData(d: ImageData): string | null {
   return jsQR(d.data, d.width, d.height, { inversionAttempts: "attemptBoth" })?.data ?? null;
@@ -27,8 +29,8 @@ export default function Scanner() {
   };
   useEffect(() => stop, []);
 
-  const found = async (text: string) => {
-    setResult({ text, at: Date.now() });
+  const found = async (text: string, format?: string) => {
+    setResult({ text, at: Date.now(), format });
     setMatch(null);
     const m = text.match(/\/r\/([0-9A-Za-z]{5,12})$/);
     if (m) {
@@ -49,6 +51,8 @@ export default function Scanner() {
       video.current!.srcObject = s;
       await video.current!.play();
       setRunning(true);
+      let frame = 0;
+      let busy1D = false;
       const tick = () => {
         if (!stream.current || !video.current || !canvas.current) return;
         const v = video.current;
@@ -58,8 +62,14 @@ export default function Scanner() {
           c.height = v.videoHeight;
           const ctx = c.getContext("2d", { willReadFrequently: true })!;
           ctx.drawImage(v, 0, 0, c.width, c.height);
-          const text = decodeImageData(ctx.getImageData(0, 0, c.width, c.height));
+          const data = ctx.getImageData(0, 0, c.width, c.height);
+          const text = decodeImageData(data);
           if (text) { stop(); found(text); return; }
+          // Striped barcodes: try every few frames (slower than QR), one attempt at a time.
+          if (++frame % 4 === 0 && !busy1D) {
+            busy1D = true;
+            decode1D(c, data).then((r) => { if (r && stream.current) { stop(); found(r.text, r.format); } }).finally(() => { busy1D = false; });
+          }
         }
         requestAnimationFrame(tick);
       };
@@ -81,14 +91,17 @@ export default function Scanner() {
     const ctx = c.getContext("2d", { willReadFrequently: true })!;
     ctx.drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    const text = decodeImageData(ctx.getImageData(0, 0, c.width, c.height));
-    if (text) found(text); else setError("No QR code found in that image.");
+    const data = ctx.getImageData(0, 0, c.width, c.height);
+    const text = decodeImageData(data);
+    if (text) return found(text);
+    const bar = await decode1D(c, data);
+    if (bar) found(bar.text, bar.format); else setError("No QR code or barcode found in that image.");
   };
 
   const isUrl = result && /^https?:\/\//i.test(result.text);
   return (
     <>
-      <PageHeader title="Scanner" subtitle="Test your printed codes before you distribute them." />
+      <PageHeader title="Scanner" subtitle="Test your printed QR codes and barcodes, and scan stock barcodes to receive, issue or count items." />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Camera">
           <div className="relative aspect-square overflow-hidden rounded-xl bg-slate-900">
@@ -106,10 +119,12 @@ export default function Scanner() {
           {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
         </Card>
         <Card title="Result">
-          {!result ? <p className="text-sm text-slate-500">Point the camera at a QR code.</p> : (
+          {!result ? <p className="text-sm text-slate-500">Point the camera at a QR code or barcode. Hold barcodes level, filling most of the frame.</p> : (
             <div className="space-y-3 text-sm">
               <pre className="whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-3 font-mono text-xs">{result.text}</pre>
+              {result.format && <p className="text-xs text-slate-500">Barcode type: {result.format.replace(/_/g, "-").toUpperCase()}</p>}
               {match && <p className="rounded-lg bg-green-50 p-3 text-green-900">This is your code <Link className="font-semibold underline" to={`/codes/${match.id}`}>{match.name}</Link>.</p>}
+              {!match && <ScanResultPanel key={result.at} code={result.text} />}
               <div className="flex gap-2">
                 {isUrl && <a href={result.text} target="_blank" rel="noopener noreferrer nofollow"><Button variant="secondary">Open link</Button></a>}
                 <Button variant="secondary" onClick={() => navigator.clipboard.writeText(result.text)}>Copy</Button>

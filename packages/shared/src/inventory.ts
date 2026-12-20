@@ -78,7 +78,7 @@ export interface InventoryMovement {
   status: AssetStatus | null;
   assignedTo: string | null;
   note: string | null;
-  via: "dashboard" | "pin";
+  via: "dashboard" | "pin" | "barcode";
   byName: string | null;
   createdAt: string;
 }

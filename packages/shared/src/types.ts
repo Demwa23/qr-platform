@@ -88,6 +88,10 @@ export interface PlanLimits {
   ticketsPerMonth: number;
   /** Tracked items (stock lines and assets) per workspace. */
   inventoryItems: number;
+  /** Saved barcodes per workspace. */
+  barcodes: number;
+  /** Rows per barcode import or numbered sequence (0 = one barcode at a time). */
+  barcodeBulkRows: number;
   /** Queue tickets taken per month. */
   queueTicketsPerMonth: number;
   /** SMS messages the platform sends for the workspace per month (queue notifications). */
@@ -106,6 +110,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   menuItems: 30, menuOrdersPerMonth: 100,
   queueTicketsPerMonth: 200, smsPerMonth: 0,
   inventoryItems: 50,
+  barcodes: 100, barcodeBulkRows: 0,
   ticketsPerMonth: 100,
   attendanceStaff: 5,
   verifySerials: 100,
@@ -127,6 +132,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   menuItems: "Dishes per menu", menuOrdersPerMonth: "Menu orders per month",
   queueTicketsPerMonth: "Queue tickets per month", smsPerMonth: "SMS per month",
   inventoryItems: "Tracked stock items and assets",
+  barcodes: "Saved barcodes", barcodeBulkRows: "Barcodes per import or sequence",
   ticketsPerMonth: "Event tickets per month",
   attendanceStaff: "Staff on attendance",
   verifySerials: "Product verification labels",
@@ -327,6 +333,7 @@ export interface Usage {
   queueTicketsThisMonth?: number;
   smsThisMonth?: number;
   inventoryItems?: number;
+  barcodes?: number;
   ticketsThisMonth?: number;
   attendanceStaff?: number;
   verifySerials?: number;

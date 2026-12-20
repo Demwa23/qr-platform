@@ -5,23 +5,30 @@ import { router, useIsFocused } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useRef, useState } from "react";
 import { Alert, Linking, ScrollView, Text, View } from "react-native";
+import { can } from "@qr/shared";
 import { Button, Card, s } from "../../components/ui";
-import { api, errorMessage } from "../../lib/session";
+import { ScanStock } from "../../components/Barcode";
+import { api, errorMessage, useSession } from "../../lib/session";
 import { shortCodeFrom } from "../../lib/util";
+import { isLinear, SCAN_TYPES, scanTypeName } from "../../lib/barcodes";
 
-type Result = { text: string; ownCodeId?: string; ownCodeName?: string };
+type Result = { text: string; type?: string; ownCodeId?: string; ownCodeName?: string };
 
-/** Scan any QR code with the camera or from a photo; recognises this workspace's own short links. */
+/**
+ * Scan QR codes and striped barcodes with the camera or from a photo. Recognises this workspace's own short links,
+ * barcodes and stock items, and lets staff receive, issue or count stock straight from the scan.
+ */
 export default function Scan() {
   const focused = useIsFocused();
   const [perm, requestPerm] = useCameraPermissions();
   const [result, setResult] = useState<Result | null>(null);
   const handling = useRef(false);
 
-  const handle = useCallback(async (text: string) => {
+  const { org } = useSession();
+  const handle = useCallback(async (text: string, type?: string) => {
     if (handling.current) return;
     handling.current = true;
-    const r: Result = { text };
+    const r: Result = { text, type: type == null ? undefined : String(type) };
     const code = shortCodeFrom(text);
     if (code) {
       try {
@@ -33,16 +40,16 @@ export default function Scan() {
     setResult(r);
   }, []);
 
-  const onScanned = (e: BarcodeScanningResult) => { if (!result) void handle(e.data); };
+  const onScanned = (e: BarcodeScanningResult) => { if (!result) void handle(e.data, e.type); };
 
   const fromPhoto = async () => {
     const pick = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1 });
     if (pick.canceled || !pick.assets[0]) return;
     try {
-      const found = await scanFromURLAsync(pick.assets[0].uri, ["qr"]);
-      if (!found.length) return Alert.alert("No QR code found", "Try a sharper photo with the whole code visible.");
+      const found = await scanFromURLAsync(pick.assets[0].uri, [...SCAN_TYPES]);
+      if (!found.length) return Alert.alert("No code found", "Try a sharper photo with the whole QR code or barcode visible.");
       handling.current = false;
-      await handle(found[0].data);
+      await handle(found[0].data, found[0].type);
     } catch (e) {
       Alert.alert("Could not read image", errorMessage(e));
     }
@@ -56,10 +63,11 @@ export default function Scan() {
     return (
       <ScrollView style={s.screen} contentContainerStyle={s.scroll}>
         <Card>
-          <Text style={s.h2}>{result.ownCodeId ? "One of your codes" : "Scanned content"}</Text>
+          <Text style={s.h2}>{result.ownCodeId ? "One of your codes" : isLinear(result.type) ? scanTypeName(result.type) : "Scanned content"}</Text>
           {result.ownCodeName && <Text style={[s.p, { fontWeight: "600", marginBottom: 4 }]}>{result.ownCodeName}</Text>}
           <Text selectable style={s.p}>{result.text}</Text>
         </Card>
+        {!result.ownCodeId && <ScanStock code={result.text} canWrite={!!org && can(org.role, "qr:write")} />}
         {result.ownCodeId && <Button title="Open code details" onPress={() => router.push(`/code/${result.ownCodeId}`)} style={{ marginBottom: 8 }} />}
         {isUrl && <Button title="Open link" variant={result.ownCodeId ? "secondary" : "primary"} onPress={() => WebBrowser.openBrowserAsync(result.text)} style={{ marginBottom: 8 }} />}
         {isOtherScheme && <Button title="Open" onPress={() => Linking.openURL(result.text).catch(() => Alert.alert("No app can open this"))} style={{ marginBottom: 8 }} />}
@@ -73,7 +81,7 @@ export default function Scan() {
   if (!perm.granted) {
     return (
       <View style={[s.center, s.screen]}>
-        <Text style={[s.p, { textAlign: "center", marginBottom: 12 }]}>Camera access is needed to scan QR codes.</Text>
+        <Text style={[s.p, { textAlign: "center", marginBottom: 12 }]}>Camera access is needed to scan QR codes and barcodes.</Text>
         {perm.canAskAgain
           ? <Button title="Allow camera" onPress={requestPerm} />
           : <Button title="Open settings" onPress={() => Linking.openSettings()} />}
@@ -85,12 +93,13 @@ export default function Scan() {
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
       {focused && (
-        <CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: ["qr"] }} onBarcodeScanned={onScanned} />
+        <CameraView style={{ flex: 1 }} facing="back" barcodeScannerSettings={{ barcodeTypes: [...SCAN_TYPES] }} onBarcodeScanned={onScanned} />
       )}
-      <View style={{ position: "absolute", top: "25%", alignSelf: "center", width: 240, height: 240, borderWidth: 3, borderColor: "#fff", borderRadius: 16 }} pointerEvents="none" />
+      <View style={{ position: "absolute", top: "25%", alignSelf: "center", width: 280, height: 240, borderWidth: 3, borderColor: "#fff", borderRadius: 16 }} pointerEvents="none" />
       <View style={{ position: "absolute", bottom: 24, left: 16, right: 16 }}>
-        <Text style={{ color: "#fff", textAlign: "center", marginBottom: 12 }}>Point the camera at a QR code</Text>
+        <Text style={{ color: "#fff", textAlign: "center", marginBottom: 12 }}>Point the camera at a QR code or barcode</Text>
         <Button title="Scan from a photo" variant="secondary" onPress={fromPhoto} />
+        <Button title="My barcodes" variant="secondary" onPress={() => router.push("/barcodes")} style={{ marginTop: 8 }} />
       </View>
     </View>
   );

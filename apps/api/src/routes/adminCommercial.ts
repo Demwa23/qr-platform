@@ -31,6 +31,8 @@ const limitsSchema = z.object({
   queueTicketsPerMonth: z.number().int().min(-1),
   smsPerMonth: z.number().int().min(-1),
   inventoryItems: z.number().int().min(-1),
+  barcodes: z.number().int().min(-1),
+  barcodeBulkRows: z.number().int().min(-1),
   ticketsPerMonth: z.number().int().min(-1),
   attendanceStaff: z.number().int().min(-1),
   verifySerials: z.number().int().min(-1),

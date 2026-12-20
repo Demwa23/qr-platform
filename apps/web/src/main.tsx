@@ -23,6 +23,7 @@ const GateScreen = lazy(() => import("./features/tickets"));
 const Bulk = lazy(() => import("./pages/Bulk"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 const Scanner = lazy(() => import("./pages/Scanner"));
+const Barcodes = lazy(() => import("./pages/Barcodes"));
 const Team = lazy(() => import("./pages/Team"));
 const ApiKeys = lazy(() => import("./pages/ApiKeys"));
 const Billing = lazy(() => import("./pages/Billing"));
@@ -91,6 +92,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="/bulk" element={<Bulk />} />
                     <Route path="/analytics" element={<Analytics />} />
                     <Route path="/scanner" element={<Scanner />} />
+                    <Route path="/barcodes" element={<Barcodes />} />
                     <Route path="/team" element={<Team />} />
                     <Route path="/api-keys" element={<ApiKeys />} />
                     <Route path="/billing" element={<Billing />} />
