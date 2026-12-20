@@ -27,6 +27,15 @@ const limitsSchema = z.object({
   apiRequestsPerMonth: z.number().int().min(-1), prioritySupport: z.boolean(), reports: z.boolean(),
   pollQuestions: z.number().int().min(-1), pollResponsesPerMonth: z.number().int().min(-1), pollExport: z.boolean(),
   maxPaymentAccounts: z.number().int().min(-1), paymentRequestsPerMonth: z.number().int().min(-1), paymentsExport: z.boolean(),
+  solutionsExport: z.boolean(), menuItems: z.number().int().min(-1), menuOrdersPerMonth: z.number().int().min(-1),
+  queueTicketsPerMonth: z.number().int().min(-1),
+  smsPerMonth: z.number().int().min(-1),
+  inventoryItems: z.number().int().min(-1),
+  ticketsPerMonth: z.number().int().min(-1),
+  attendanceStaff: z.number().int().min(-1),
+  verifySerials: z.number().int().min(-1),
+  loyaltyMembers: z.number().int().min(-1),
+  feedbackPerMonth: z.number().int().min(-1),
 }).partial();
 
 export const planBody = z.object({

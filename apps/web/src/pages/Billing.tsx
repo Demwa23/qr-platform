@@ -127,6 +127,15 @@ export default function Billing() {
             <UsageBar label="Team members" used={u.members} limit={l.teamMembers} />
             <UsageBar label="Product pages" used={u.products ?? 0} limit={l.maxProducts} />
             <UsageBar label="Poll responses" used={u.pollResponsesThisMonth ?? 0} limit={l.pollResponsesPerMonth} />
+            <UsageBar label="Menu orders" used={u.menuOrdersThisMonth ?? 0} limit={l.menuOrdersPerMonth} />
+            <UsageBar label="Queue tickets" used={u.queueTicketsThisMonth ?? 0} limit={l.queueTicketsPerMonth} />
+            <UsageBar label="SMS sent" used={u.smsThisMonth ?? 0} limit={l.smsPerMonth} />
+            <UsageBar label="Stock items and assets" used={u.inventoryItems ?? 0} limit={l.inventoryItems} />
+            <UsageBar label="Event tickets" used={u.ticketsThisMonth ?? 0} limit={l.ticketsPerMonth} />
+            <UsageBar label="Staff on attendance" used={u.attendanceStaff ?? 0} limit={l.attendanceStaff} />
+            <UsageBar label="Product verification labels" used={u.verifySerials ?? 0} limit={l.verifySerials} />
+            <UsageBar label="Loyalty members" used={u.loyaltyMembers ?? 0} limit={l.loyaltyMembers} />
+            <UsageBar label="Reviews and complaints" used={u.feedbackThisMonth ?? 0} limit={l.feedbackPerMonth} />
             {l.maxBranches !== 0 && <UsageBar label="Branches" used={u.branches ?? 0} limit={l.maxBranches} />}
             {l.maxClients !== 0 && <UsageBar label="Client accounts" used={u.clients ?? 0} limit={l.maxClients} />}
             {l.apiAccess && <UsageBar label="API requests" used={u.apiRequestsThisMonth ?? 0} limit={l.apiRequestsPerMonth} />}

@@ -18,6 +18,8 @@ export async function runUsageAlerts(): Promise<number> {
         ["products", usage.products ?? 0, plan.limits.maxProducts, "product pages"],
         ["api", usage.apiRequestsThisMonth ?? 0, plan.limits.apiRequestsPerMonth, "API requests this month"],
         ["payments", usage.paymentRequestsThisMonth ?? 0, plan.limits.paymentRequestsPerMonth, "customer payments this month"],
+        ["orders", usage.menuOrdersThisMonth ?? 0, plan.limits.menuOrdersPerMonth, "menu orders this month"],
+        ["feedback", usage.feedbackThisMonth ?? 0, plan.limits.feedbackPerMonth, "reviews and complaints this month"],
       ];
       for (const [key, used, max, label] of checks) {
         if (unlimited(max) || max <= 0) continue;

@@ -2,6 +2,14 @@ import type { QrType } from "./content.js";
 import type { PollResults } from "./poll.js";
 import type { QrStyleInput } from "./style.js";
 import type { PageTemplate } from "./pageTemplates.js";
+import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
+import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
+import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
+import type { QueueTicket, QueueToday, SmsLog } from "./queue.js";
+import type { AssetStatus, InventoryItem, InventoryItemInput, InventoryMovement, InventorySummary, ItemKind, MovementInput } from "./inventory.js";
+import type { CheckInResult, Ticket, TicketOrder, TicketOrderStatus, TicketSummary } from "./tickets.js";
+import type { AttendanceEvent, AttendanceStaff, AttendanceStaffInput, AttendanceToday, ClockKind, TimesheetRow } from "./attendance.js";
+import type { ReportStatus, VerifyBatch, VerifyBatchInput, VerifyCheck, VerifyReport, VerifyResult, VerifySerial, VerifySummary } from "./verify.js";
 import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
@@ -181,6 +189,75 @@ export class QrApi {
   pollResults(id: string) { return this.req<PollResults>("GET", `/qr/${id}/poll/results`); }
   async pollResponsesCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/poll/responses.csv`)).blob(); }
   clearPollResponses(id: string) { return this.req<{ ok: true; deleted: number }>("DELETE", `/qr/${id}/poll/responses`); }
+
+  // ---------- restaurant menus ----------
+  menuOrders(id: string, q: { status?: OrderStatus; open?: boolean; from?: string; to?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<MenuOrder>>("GET", `/qr/${id}/orders`, { query: q as Query }); }
+  menuOrderSummary(id: string) { return this.req<MenuOrderSummary>("GET", `/qr/${id}/orders/summary`); }
+  updateMenuOrder(id: string, orderId: string, b: { status?: OrderStatus; paidCash?: true }) { return this.req<MenuOrder>("PATCH", `/qr/${id}/orders/${orderId}`, { body: b }); }
+  async menuOrdersCsv(id: string, q: { from?: string; to?: string } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/orders.csv`, { query: q })).blob(); }
+  // ---------- reviews and complaints ----------
+  feedback(id: string, q: { kind?: FeedbackKind; status?: FeedbackStatus; rating?: number; search?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<FeedbackEntry>>("GET", `/qr/${id}/feedback`, { query: q as Query }); }
+  feedbackSummary(id: string, q: { days?: number } = {}) { return this.req<FeedbackSummary>("GET", `/qr/${id}/feedback/summary`, { query: q }); }
+  updateFeedback(id: string, entryId: string, b: { status?: FeedbackStatus; response?: string | null; internalNote?: string | null }) { return this.req<FeedbackEntry>("PATCH", `/qr/${id}/feedback/${entryId}`, { body: b }); }
+  async feedbackCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/feedback.csv`)).blob(); }
+  async menuTableCards(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/menu/table-cards.pdf`)).blob(); }
+  // ---------- staff PIN (loyalty, tickets, stock) ----------
+  staffPin(id: string) { return this.req<{ set: boolean; updatedAt: string | null }>("GET", `/qr/${id}/staff-pin`); }
+  setStaffPin(id: string, pin: string | null) { return this.req<{ set: boolean; updatedAt: string | null }>("PUT", `/qr/${id}/staff-pin`, { body: { pin } }); }
+  // ---------- loyalty cards ----------
+  loyaltyMembers(id: string, q: { search?: string; ready?: boolean; page?: number; pageSize?: number } = {}) { return this.req<Paginated<LoyaltyMember>>("GET", `/qr/${id}/loyalty/members`, { query: q as Query }); }
+  loyaltySummary(id: string) { return this.req<LoyaltySummary>("GET", `/qr/${id}/loyalty/summary`); }
+  loyaltyMemberEvents(id: string, cardId: string) { return this.req<{ items: LoyaltyEvent[] }>("GET", `/qr/${id}/loyalty/members/${cardId}/events`); }
+  loyaltyAction(id: string, cardId: string, action: "stamp" | "redeem", count = 1) { return this.req<LoyaltyMember>("POST", `/qr/${id}/loyalty/members/${cardId}/${action}`, { body: { count } }); }
+  async loyaltyMembersCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/loyalty/members.csv`)).blob(); }
+  // ---------- product verification ----------
+  verifySummary(id: string) { return this.req<VerifySummary>("GET", `/qr/${id}/verify/summary`); }
+  verifyBatches(id: string) { return this.req<{ items: VerifyBatch[] }>("GET", `/qr/${id}/verify/batches`); }
+  createVerifyBatch(id: string, b: VerifyBatchInput) { return this.req<VerifyBatch>("POST", `/qr/${id}/verify/batches`, { body: b }); }
+  setVerifyBatchVoided(id: string, batchId: string, voided: boolean) { return this.req<VerifyBatch>("PATCH", `/qr/${id}/verify/batches/${batchId}`, { body: { voided } }); }
+  async verifyLabelsPdf(id: string, batchId: string, o: { part?: number; pins?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/verify/batches/${batchId}/labels.pdf`, { query: { part: o.part ?? 1, pins: o.pins ? "1" : "0" } })).blob(); }
+  async verifySerialsCsv(id: string, batchId: string, pins = false): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/verify/batches/${batchId}/serials.csv`, { query: { pins: pins ? "1" : "0" } })).blob(); }
+  verifySerial(id: string, serial: string) { return this.req<{ serial: VerifySerial; checks: VerifyCheck[] }>("GET", `/qr/${id}/verify/serials/${encodeURIComponent(serial)}`); }
+  setVerifySerialVoided(id: string, serial: string, voided: boolean) { return this.req<{ serial: VerifySerial; checks: VerifyCheck[] }>("PATCH", `/qr/${id}/verify/serials/${encodeURIComponent(serial)}`, { body: { voided } }); }
+  verifyChecks(id: string, q: { result?: VerifyResult | "flagged"; page?: number; pageSize?: number } = {}) { return this.req<Paginated<VerifyCheck>>("GET", `/qr/${id}/verify/checks`, { query: q as Query }); }
+  async verifyChecksCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/verify/checks.csv`)).blob(); }
+  verifyReports(id: string, q: { status?: ReportStatus; page?: number; pageSize?: number } = {}) { return this.req<Paginated<VerifyReport>>("GET", `/qr/${id}/verify/reports`, { query: q as Query }); }
+  setVerifyReportStatus(id: string, reportId: string, status: ReportStatus) { return this.req<VerifyReport>("PATCH", `/qr/${id}/verify/reports/${reportId}`, { body: { status } }); }
+  // ---------- staff attendance ----------
+  attendanceStaff(id: string) { return this.req<{ items: AttendanceStaff[] }>("GET", `/qr/${id}/attendance/staff`); }
+  addAttendanceStaff(id: string, b: AttendanceStaffInput) { return this.req<{ staff: AttendanceStaff; pin: string }>("POST", `/qr/${id}/attendance/staff`, { body: b }); }
+  updateAttendanceStaff(id: string, staffId: string, b: { name?: string; staffNo?: string; phone?: string; role?: string; active?: boolean; newPin?: boolean; unlinkPhone?: boolean }) { return this.req<{ staff: AttendanceStaff; pin?: string }>("PATCH", `/qr/${id}/attendance/staff/${staffId}`, { body: b }); }
+  attendanceToday(id: string) { return this.req<AttendanceToday>("GET", `/qr/${id}/attendance/today`); }
+  attendanceTimesheet(id: string, q: { from?: string; to?: string; staffId?: string } = {}) { return this.req<{ from: string; to: string; items: TimesheetRow[] }>("GET", `/qr/${id}/attendance/timesheet`, { query: q as Query }); }
+  async attendanceTimesheetCsv(id: string, q: { from?: string; to?: string; detail?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/attendance/timesheet.csv`, { query: { from: q.from, to: q.to, detail: q.detail ? "1" : "0" } as Query })).blob(); }
+  attendanceEvents(id: string, q: { staffId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<AttendanceEvent>>("GET", `/qr/${id}/attendance/events`, { query: q as Query }); }
+  addAttendanceEvent(id: string, b: { staffId: string; kind: ClockKind; at: string; note: string }) { return this.req<{ id: string }>("POST", `/qr/${id}/attendance/events`, { body: b }); }
+  // ---------- event tickets ----------
+  ticketSummary(id: string) { return this.req<TicketSummary>("GET", `/qr/${id}/tickets/summary`); }
+  ticketOrders(id: string, q: { status?: TicketOrderStatus; search?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<TicketOrder>>("GET", `/qr/${id}/tickets/orders`, { query: q as Query }); }
+  eventTickets(id: string, q: { search?: string; typeId?: string; checkedIn?: boolean; page?: number; pageSize?: number } = {}) { return this.req<Paginated<Ticket>>("GET", `/qr/${id}/tickets`, { query: q as Query }); }
+  checkInTicket(id: string, code: string) { return this.req<CheckInResult>("POST", `/qr/${id}/tickets/checkin`, { body: { code } }); }
+  setTicketVoided(id: string, ticketId: string, voided: boolean) { return this.req<Ticket>("PATCH", `/qr/${id}/tickets/${ticketId}`, { body: { voided } }); }
+  compTickets(id: string, b: { typeId: string; qty: number; name: string; phone: string }) { return this.req<{ order: TicketOrder; link: string }>("POST", `/qr/${id}/tickets/comp`, { body: b }); }
+  async attendeesCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/tickets/attendees.csv`)).blob(); }
+  // ---------- stock & assets ----------
+  inventorySummary(id: string) { return this.req<InventorySummary>("GET", `/qr/${id}/inventory/summary`); }
+  inventoryItems(id: string, q: { search?: string; kind?: ItemKind; status?: AssetStatus; low?: boolean; active?: boolean; page?: number; pageSize?: number } = {}) { return this.req<Paginated<InventoryItem>>("GET", `/qr/${id}/inventory/items`, { query: q as Query }); }
+  createInventoryItem(id: string, b: InventoryItemInput) { return this.req<InventoryItem>("POST", `/qr/${id}/inventory/items`, { body: b }); }
+  updateInventoryItem(id: string, itemId: string, b: { name?: string; sku?: string; unit?: string; reorderLevel?: number; serialNo?: string; notes?: string; active?: boolean }) { return this.req<InventoryItem>("PATCH", `/qr/${id}/inventory/items/${itemId}`, { body: b }); }
+  inventoryMove(id: string, itemId: string, m: MovementInput) { return this.req<{ item: InventoryItem; message: string }>("POST", `/qr/${id}/inventory/items/${itemId}/movements`, { body: m }); }
+  inventoryMovements(id: string, q: { itemId?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<InventoryMovement>>("GET", `/qr/${id}/inventory/movements`, { query: q as Query }); }
+  async inventoryLabelsPdf(id: string, ids?: string[]): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/labels.pdf`, { query: ids?.length ? { ids: ids.join(",") } : {} })).blob(); }
+  async inventoryItemsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/items.csv`)).blob(); }
+  async inventoryMovementsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/movements.csv`)).blob(); }
+  queueToday(id: string) { return this.req<QueueToday>("GET", `/qr/${id}/queue/today`); }
+  queueNext(id: string, counter?: string | null) { return this.req<{ ticket: QueueTicket | null }>("POST", `/qr/${id}/queue/next`, { body: { counter: counter ?? null } }); }
+  queueAction(id: string, ticketId: string, action: "call" | "recall" | "served" | "no_show" | "cancel" | "requeue", counter?: string | null) { return this.req<{ ticket: QueueTicket }>("PATCH", `/qr/${id}/queue/tickets/${ticketId}`, { body: { action, counter: counter ?? null } }); }
+  queueWalkIn(id: string, b: { name?: string; phone?: string } = {}) { return this.req<{ ticket: QueueTicket }>("POST", `/qr/${id}/queue/tickets`, { body: b }); }
+  queueHistory(id: string, q: { from?: string; to?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<QueueTicket & { day: string }>>("GET", `/qr/${id}/queue/history`, { query: q as Query }); }
+  async queueHistoryCsv(id: string, q: { from?: string; to?: string } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/queue/history.csv`, { query: q as Query })).blob(); }
+  queueSms(id: string) { return this.req<{ items: SmsLog[] }>("GET", `/qr/${id}/queue/sms`); }
+  attendanceKiosk(id: string) { return this.req<{ url: string; refreshSeconds: number; dayStart: string }>("GET", `/qr/${id}/attendance/kiosk`); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();
   }

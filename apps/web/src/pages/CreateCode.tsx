@@ -11,13 +11,21 @@ import { Studio } from "../components/Studio";
 import { hasScanPage } from "../components/PageTemplates";
 import { errorMessage, isPlanLimit } from "../lib/util";
 
-export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳" };
+export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳", menu: "🍽", review: "⭐", loyalty: "🎁", verify: "🛡", attendance: "🕘", ticket: "🎟", inventory: "📦", queue: "🔢" };
 const DESCRIPTIONS: Record<QrType, string> = {
   url: "Open a website or landing page", text: "Show a short message", email: "Start an email", phone: "Call a number", sms: "Send a text message",
   wifi: "Join a Wi-Fi network", vcard: "Save a contact", geo: "Open a map location", event: "Add to calendar",
   product: "Product page with photos, specs and documents", social: "All your social links on one page", document: "Share a PDF menu, brochure or certificate",
   poll: "Meeting polls and feedback, answered without sign-in",
   pay: "Customers pay your Till or Paybill by M-Pesa",
+  menu: "Menu with table ordering and M-Pesa payment",
+  queue: "Take-a-number queue with SMS alerts",
+  inventory: "Label stock and equipment; staff update them by scanning",
+  ticket: "Sell event tickets by M-Pesa and check them in at the gate",
+  attendance: "Staff clock in and out with their phones; timesheets",
+  verify: "Anti-counterfeit labels buyers scan to check a product is genuine",
+  loyalty: "Digital stamp card customers keep on their phone",
+  review: "Customer ratings and complaints, with alerts",
 };
 
 export default function CreateCode() {

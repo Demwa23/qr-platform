@@ -14,8 +14,9 @@ import { UpgradePrompt } from "../components/Plans";
 import { PaymentSummary, PaymentTable } from "./Payments";
 import { browserTz, errorMessage, fmtDateTime, fmtNum, saveBlob, slug } from "../lib/util";
 import { PollSummary } from "../components/PollResults";
+import { SOLUTIONS, isSolution } from "../features";
 
-type Tab = "responses" | "overview" | "design" | "analytics" | "history";
+type Tab = "responses" | "work" | "overview" | "design" | "analytics" | "history";
 
 export default function CodeDetail() {
   const { id = "" } = useParams();
@@ -26,8 +27,10 @@ export default function CodeDetail() {
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const qr = q.data!;
   const isPoll = qr.type === "poll";
-  const tab: Tab = picked ?? (isPoll ? "responses" : "overview");
-  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ["overview", isPoll ? "Questions & settings" : "Overview"], ["design", "Design"], ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "Change history"]] as [Tab, string][]) : [])];
+  const sol = SOLUTIONS[qr.type];
+  const tab: Tab = picked ?? (isPoll ? "responses" : sol ? "work" : "overview");
+  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ...(sol ? ([["work", sol.tab]] as [Tab, string][]) : []),
+    ["overview", isPoll ? "Questions & settings" : sol ? sol.settings : "Overview"], ["design", "Design"], ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "Change history"]] as [Tab, string][]) : [])];
   return (
     <>
       <Header qr={qr} />
@@ -37,6 +40,7 @@ export default function CodeDetail() {
         ))}
       </div>
       {tab === "responses" && <PollResponses qr={qr} />}
+      {tab === "work" && sol && <sol.Tab qr={qr} />}
       {tab === "overview" && <Overview qr={qr} />}
       {tab === "design" && <Design qr={qr} />}
       {tab === "analytics" && <CodeAnalytics qr={qr} />}
@@ -121,7 +125,8 @@ function Overview({ qr }: { qr: QrCode }) {
   useEffect(() => setOrgRefs(toRefs(qr)), [qr]);
   // Poll questions are content, not a destination: every plan can edit them. A Pay code's amount and wording are too;
   // only moving it to another M-Pesa account is gated (by the API).
-  const lockedDestination = qr.kind === "dynamic" && qr.type !== "poll" && qr.type !== "pay" && lim && !lim.editableDestinations;
+  const lockedDestination = qr.kind === "dynamic" && qr.type !== "poll" && qr.type !== "pay" && !isSolution(qr.type) && lim && !lim.editableDestinations;
+  const sol = SOLUTIONS[qr.type];
   const isPoll = qr.type === "poll";
   const errors = useMemo(() => validatePayload(qr.type, payload), [qr.type, payload]);
   const contentChanged = JSON.stringify(payload) !== JSON.stringify(qr.payload);
@@ -148,11 +153,11 @@ function Overview({ qr }: { qr: QrCode }) {
           </div>
         )}
         {qr.type === "pay" && s.can("payments:read") && <PayCodePayments qrId={qr.id} />}
-        <Card title={isPoll ? "Questions" : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
-          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{isPoll ? "Save poll" : qr.type === "pay" ? "Save payment settings" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
+        <Card title={isPoll ? "Questions" : sol ? sol.settings : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
+          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{isPoll ? "Save poll" : sol ? sol.save : qr.type === "pay" ? "Save payment settings" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
         )}>
           {qr.kind === "static" && editable && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Static codes encode their content directly. Changing it creates a different image, so codes you already printed will keep the old content.</p>}
-          {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">{isPoll ? "Changes show on the answer page immediately. Results stay attached to each question; answers to options you remove are no longer counted." : "Changes apply to every printed copy immediately. Previous destinations are kept in the change history."}</p>}
+          {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">{isPoll ? "Changes show on the answer page immediately. Results stay attached to each question; answers to options you remove are no longer counted." : sol ? "Changes show on the scan page immediately, with no reprinting." : "Changes apply to every printed copy immediately. Previous destinations are kept in the change history."}</p>}
           {lockedDestination && <div className="mb-3"><UpgradePrompt compact title="Changing a dynamic code's destination needs the Starter plan or higher">Your code keeps working and tracking scans. Upgrade to point it somewhere new without reprinting.</UpgradePrompt></div>}
           <fieldset disabled={!editable || !!lockedDestination}><ContentForm type={qr.type} value={payload} onChange={setPayload} errors={errors} showErrors={contentChanged} /></fieldset>
         </Card>

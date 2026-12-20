@@ -25,6 +25,23 @@ import { adminCommercialRoutes } from "./routes/adminCommercial.js";
 import { pollRoutes } from "./routes/polls.js";
 import { payPublicRoutes } from "./routes/payPublic.js";
 import { shopPaymentRoutes } from "./routes/shopPayments.js";
+import { menuPublicRoutes } from "./routes/menuPublic.js";
+import { menuRoutes } from "./routes/menus.js";
+import { queuePublicRoutes } from "./routes/queuePublic.js";
+import { queueRoutes } from "./routes/queue.js";
+import { inventoryPublicRoutes } from "./routes/inventoryPublic.js";
+import { inventoryRoutes } from "./routes/inventory.js";
+import { ticketPublicRoutes } from "./routes/ticketPublic.js";
+import { ticketRoutes } from "./routes/tickets.js";
+import { attendancePublicRoutes } from "./routes/attendancePublic.js";
+import { attendanceRoutes } from "./routes/attendance.js";
+import { verifyPublicRoutes } from "./routes/verifyPublic.js";
+import { verifyRoutes } from "./routes/verify.js";
+import { loyaltyPublicRoutes } from "./routes/loyaltyPublic.js";
+import { loyaltyRoutes } from "./routes/loyalty.js";
+import { staffPinRoutes } from "./routes/staffPin.js";
+import { reviewPublicRoutes } from "./routes/reviewPublic.js";
+import { reviewRoutes } from "./routes/reviews.js";
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -74,6 +91,14 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
 
   await app.register(publicRoutes);
   await app.register(payPublicRoutes);
+  await app.register(menuPublicRoutes);
+  await app.register(queuePublicRoutes);
+  await app.register(inventoryPublicRoutes);
+  await app.register(ticketPublicRoutes);
+  await app.register(attendancePublicRoutes);
+  await app.register(verifyPublicRoutes);
+  await app.register(loyaltyPublicRoutes);
+  await app.register(reviewPublicRoutes);
   await app.register(
     async (api) => {
       await api.register(authRoutes);
@@ -88,6 +113,15 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(adminCommercialRoutes);
       await api.register(pollRoutes);
       await api.register(shopPaymentRoutes);
+      await api.register(menuRoutes);
+      await api.register(queueRoutes);
+      await api.register(inventoryRoutes);
+      await api.register(ticketRoutes);
+      await api.register(attendanceRoutes);
+      await api.register(verifyRoutes);
+      await api.register(loyaltyRoutes);
+      await api.register(staffPinRoutes);
+      await api.register(reviewRoutes);
     },
     { prefix: "/api/v1" },
   );

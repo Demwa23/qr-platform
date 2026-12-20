@@ -113,3 +113,6 @@ The seeded contact details are **placeholders**:
 - `+254 700 000 000`
 
 Replace them before launch. They appear in the site footer, Contact page, Help centre and emails. The domain `qrnexus.co.ke` was not verified as registered.
+
+### Business tools limits
+Limits for menus, reviews, loyalty, verification serials, attendance staff, tickets, stock items and queues (and `solutionsExport`) are listed per tool in [SOLUTIONS.md](SOLUTIONS.md). Each tool's code is a dynamic code and counts toward `maxDynamicQr`.

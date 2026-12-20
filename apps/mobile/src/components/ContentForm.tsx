@@ -8,6 +8,14 @@ import { uploadNative } from "../lib/util";
 import { Button, Chip, Field, Input, s } from "./ui";
 import { PollFields } from "./Poll";
 import { PayFields } from "./Payments";
+import { MenuFields } from "./solutions/menu";
+import { QueueFields } from "./solutions/queue";
+import { InventoryFields } from "./solutions/inventory";
+import { TicketFields } from "./solutions/tickets";
+import { AttendanceFields } from "./solutions/attendance";
+import { VerifyFields } from "./solutions/verify";
+import { LoyaltyFields } from "./solutions/loyalty";
+import { ReviewFields } from "./solutions/reviews";
 
 type V = Record<string, any>;
 
@@ -99,6 +107,22 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
       return <ProductPicker value={value} onChange={onChange} error={err("productId")} />;
     case "pay":
       return <PayFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "menu":
+      return <MenuFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "queue":
+      return <QueueFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "inventory":
+      return <InventoryFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "ticket":
+      return <TicketFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "attendance":
+      return <AttendanceFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "verify":
+      return <VerifyFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "loyalty":
+      return <LoyaltyFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "review":
+      return <ReviewFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "document":
       return <DocumentField value={value} onChange={onChange} error={err("fileId")} />;
   }

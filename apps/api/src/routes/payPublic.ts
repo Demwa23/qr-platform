@@ -9,7 +9,8 @@ import { CODE_RE, defaultLook, loadForScan, lookFor, message, page, unavailable,
 
 /** Customer side of Pay codes: the payment form, the STK push request and the self-refreshing status page. */
 
-const css = { css: PAY_CSS };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return PAY_CSS; } };
 
 function accountView(acct: any): PayAccountView {
   return { accountType: acct.account_type, number: acct.account_type === "till" ? acct.till_number : acct.business_short_code, defaultReference: acct.default_reference ?? "" };

@@ -8,6 +8,14 @@ import { errorMessage } from "../lib/util";
 import { PollBuilder } from "./PollBuilder";
 import { CardForm } from "./CardForm";
 import { PayForm } from "./PayForm";
+import { MenuBuilder } from "../features/menu";
+import { QueueForm } from "../features/queue";
+import { InventoryForm } from "../features/inventory";
+import { TicketForm } from "../features/tickets";
+import { AttendanceForm } from "../features/attendance";
+import { VerifyForm } from "../features/verify";
+import { LoyaltyForm } from "../features/loyalty";
+import { ReviewForm } from "../features/reviews";
 
 const NETWORK_LABELS: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X (Twitter)", tiktok: "TikTok", linkedin: "LinkedIn", youtube: "YouTube", whatsapp: "WhatsApp", telegram: "Telegram", website: "Website", other: "Other link" };
 
@@ -101,6 +109,22 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
       return <PollBuilder value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "pay":
       return <PayForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "menu":
+      return <MenuBuilder value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "queue":
+      return <QueueForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "inventory":
+      return <InventoryForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "ticket":
+      return <TicketForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "attendance":
+      return <AttendanceForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "verify":
+      return <VerifyForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "loyalty":
+      return <LoyaltyForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "review":
+      return <ReviewForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "product":
       return <ProductPicker value={value.productId} onChange={(id) => set("productId", id)} error={err("productId")} />;
     case "document":

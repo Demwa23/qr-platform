@@ -209,11 +209,21 @@ const NUM_LIMITS: [keyof PlanLimits, string, string?][] = [
   ["analyticsRetentionDays", "Analytics history (days)"], ["apiRequestsPerMonth", "API requests / month"],
   ["pollQuestions", "Questions per poll"], ["pollResponsesPerMonth", "Poll responses / month"],
   ["maxPaymentAccounts", "M-Pesa accounts (Pay codes)", "0 = off"], ["paymentRequestsPerMonth", "Customer payments / month"],
+  ["menuItems", "Dishes per menu"], ["menuOrdersPerMonth", "Menu orders / month"],
+  ["queueTicketsPerMonth", "Queue tickets / month"],
+  ["smsPerMonth", "SMS / month"],
+  ["inventoryItems", "Stock items & assets"],
+  ["ticketsPerMonth", "Event tickets / month"],
+  ["attendanceStaff", "Staff on attendance"],
+  ["verifySerials", "Verification labels"],
+  ["loyaltyMembers", "Loyalty members"],
+  ["feedbackPerMonth", "Reviews & complaints / month"],
 ];
 const BOOL_LIMITS: [keyof PlanLimits, string][] = [
   ["editableDestinations", "Edit dynamic destinations"], ["customLogo", "Logo in codes"], ["folders", "Folders"], ["campaigns", "Campaigns"], ["advancedAnalytics", "Advanced analytics"],
   ["reports", "PDF/CSV reports"], ["excelImport", "Excel import/export"], ["customBranding", "Custom landing-page branding"], ["removeBranding", "Remove QR Nexus branding"],
   ["whiteLabel", "White-label clients"], ["apiAccess", "API access"], ["prioritySupport", "Priority support"], ["pollExport", "Poll CSV export"], ["paymentsExport", "Payments CSV export"],
+  ["solutionsExport", "Business tools CSV export"],
 ];
 
 function PlanEditor({ plan }: { plan: Plan }) {

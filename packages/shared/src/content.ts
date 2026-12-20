@@ -3,9 +3,17 @@ import { pollPayload, emptyQuestion } from "./poll.js";
 import { cardFields } from "./card.js";
 
 import { formatKes, payPayload } from "./pay.js";
+import { menuItemCount, menuPayload, newMenuId } from "./menu.js";
+import { queuePayload } from "./queue.js";
+import { inventoryPayload } from "./inventory.js";
+import { ticketPayload } from "./tickets.js";
+import { attendancePayload } from "./attendance.js";
+import { verifyPayload } from "./verify.js";
+import { loyaltyPayload } from "./loyalty.js";
+import { reviewPayload } from "./feedback.js";
 
 /** Every QR content type the platform supports. */
-export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay"] as const;
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify", "attendance", "ticket", "inventory", "queue"] as const;
 export type QrType = (typeof QR_TYPES)[number];
 
 const httpUrl = z
@@ -83,7 +91,7 @@ export const documentPayload = z.object({
 });
 
 /** Types that need a hosted page, so they can only be dynamic codes. */
-export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay"];
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify", "attendance", "ticket", "inventory", "queue"];
 
 export const payloadSchemas = {
   url: urlPayload,
@@ -100,6 +108,14 @@ export const payloadSchemas = {
   document: documentPayload,
   poll: pollPayload,
   pay: payPayload,
+  menu: menuPayload,
+  queue: queuePayload,
+  inventory: inventoryPayload,
+  ticket: ticketPayload,
+  attendance: attendancePayload,
+  verify: verifyPayload,
+  loyalty: loyaltyPayload,
+  review: reviewPayload,
 } as const;
 
 export type PayloadFor<T extends QrType> = z.infer<(typeof payloadSchemas)[T]>;
@@ -179,6 +195,14 @@ export function encodeContent(type: QrType, raw: unknown): string {
     case "document":
     case "poll":
     case "pay":
+    case "menu":
+    case "review":
+    case "loyalty":
+    case "verify":
+    case "attendance":
+    case "ticket":
+    case "inventory":
+    case "queue":
       throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
   }
 }
@@ -200,6 +224,14 @@ export function summarizeContent(type: QrType, p: any): string {
     case "document": return p?.title ?? "Document";
     case "poll": return `${p?.title ?? "Poll"} · ${(p?.questions ?? []).length} question${(p?.questions ?? []).length === 1 ? "" : "s"}`;
     case "pay": return `${p?.title ?? "Payment"} · ${p?.amountMode === "fixed" ? formatKes(p?.amount) : "any amount"}`;
+    case "review": return `${p?.title ?? "Reviews"} · reviews and complaints`;
+    case "loyalty": return `${p?.title ?? "Loyalty"} · ${p?.stampsRequired ?? 10} stamps for ${p?.reward ?? "a reward"}`;
+    case "verify": return `${p?.brand ? `${p.brand} ` : ""}${p?.title ?? "Product"} · authenticity check`;
+    case "attendance": return `${p?.title ?? "Workplace"} · clock in from ${p?.workdayStart ?? "08:00"}`;
+    case "ticket": return `${p?.title ?? "Event"}${p?.venue ? ` · ${p.venue}` : ""} · ${(p?.ticketTypes ?? []).length} ticket type${(p?.ticketTypes ?? []).length === 1 ? "" : "s"}`;
+    case "inventory": return `${p?.title ?? "Store"} · item labels for stock and assets`;
+    case "queue": return `${p?.title ?? "Queue"} · take a number${p?.smsEnabled ? ", SMS when it’s your turn" : ""}`;
+    case "menu": return `${p?.title ?? "Menu"} · ${menuItemCount(p)} dish${menuItemCount(p) === 1 ? "" : "es"}`;
   }
 }
 
@@ -218,6 +250,14 @@ export const QR_TYPE_LABELS: Record<QrType, string> = {
   document: "PDF / document",
   poll: "Poll / feedback",
   pay: "Pay with M-Pesa",
+  menu: "Restaurant menu & ordering",
+  queue: "Queue tickets",
+  inventory: "Asset & stock tracking",
+  ticket: "Event tickets",
+  attendance: "Staff attendance",
+  verify: "Product verification (anti-counterfeit)",
+  loyalty: "Loyalty stamp card",
+  review: "Reviews & complaints",
 };
 
 /** Empty form values for each content type, shared by the web and mobile editors. */
@@ -238,6 +278,16 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
     return { title: "", description: "", questions: [emptyQuestion("single")], acceptingResponses: true, oneResponsePerDevice: true, showResultsToParticipants: false, thankYouMessage: "" };
   },
   pay: { accountId: "", title: "", description: "", amountMode: "open", amount: null, minAmount: 1, maxAmount: 250000, askReference: false, referenceLabel: "Order number", referenceRequired: false, acceptingPayments: true, thankYouMessage: "" },
+  review: { title: "", question: "How was your experience?", categories: [], allowComplaints: true, askContact: "low_ratings", publicReviewUrl: "", publicReviewMinRating: 4, alertAtOrBelow: 2, acceptingFeedback: true, thankYouMessage: "" },
+  loyalty: { title: "", reward: "", stampsRequired: 10, description: "", maxStampsPerDay: 1, acceptingMembers: true, terms: "" },
+  verify: { title: "", brand: "", description: "", warnAfterDevices: 3, allowReports: true, supportPhone: "", buyUrl: "" },
+  attendance: { title: "", workdayStart: "08:00", graceMinutes: 15, requireKiosk: false, pinEveryTime: false, acceptingClockIns: true },
+  ticket: { title: "", venue: "", startsAt: "", endsAt: "", description: "", ticketTypes: [{ id: "regular", name: "Regular", description: "", price: 0, quantity: 100, maxPerOrder: 10, onSale: true }], accountId: null, acceptingOrders: true, askEmail: false, terms: "" },
+  inventory: { title: "", description: "", locations: [], publicDetails: false, contactLine: "", lowStockAlerts: true },
+  queue: { title: "", description: "", prefix: "A", counters: [], askName: true, smsEnabled: false, notifyAhead: 2, maxWaiting: 0, acceptingTickets: true },
+  get menu() {
+    return { title: "", description: "", sections: [{ id: newMenuId(), name: "Mains", items: [{ id: newMenuId(), name: "", description: "", price: 0, available: true }] }], ordering: "table", tables: [], payment: "none", accountId: null, acceptingOrders: true, footnote: "", thankYouMessage: "" };
+  },
 };
 
 /** Validate with the same schema the API uses; returns field → first message ("_" for object-level errors). */

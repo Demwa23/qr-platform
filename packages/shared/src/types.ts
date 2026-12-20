@@ -71,6 +71,27 @@ export interface PlanLimits {
   /** Customer payment requests (STK pushes) per calendar month. */
   paymentRequestsPerMonth: number;
   paymentsExport: boolean;
+  /** CSV exports for the business tools (orders, reviews, loyalty, serials, attendance, tickets, stock, queues). */
+  solutionsExport: boolean;
+  /** Restaurant menus: dishes per menu, guest orders per month across the workspace. */
+  menuItems: number;
+  menuOrdersPerMonth: number;
+  /** Reviews and complaints received per month across the workspace. */
+  feedbackPerMonth: number;
+  /** Loyalty card holders across the workspace. */
+  loyaltyMembers: number;
+  /** Anti-counterfeit serials (labels) per workspace. */
+  verifySerials: number;
+  /** Staff on attendance codes per workspace. */
+  attendanceStaff: number;
+  /** Event tickets issued per month (paid, free and complimentary). */
+  ticketsPerMonth: number;
+  /** Tracked items (stock lines and assets) per workspace. */
+  inventoryItems: number;
+  /** Queue tickets taken per month. */
+  queueTicketsPerMonth: number;
+  /** SMS messages the platform sends for the workspace per month (queue notifications). */
+  smsPerMonth: number;
 }
 
 /** Safe defaults for any key missing from a stored plan (keeps older plan rows valid). */
@@ -81,6 +102,15 @@ export const DEFAULT_LIMITS: PlanLimits = {
   apiRequestsPerMonth: 0, prioritySupport: false, reports: false,
   pollQuestions: 5, pollResponsesPerMonth: 100, pollExport: false,
   maxPaymentAccounts: 1, paymentRequestsPerMonth: 50, paymentsExport: false,
+  solutionsExport: false,
+  menuItems: 30, menuOrdersPerMonth: 100,
+  queueTicketsPerMonth: 200, smsPerMonth: 0,
+  inventoryItems: 50,
+  ticketsPerMonth: 100,
+  attendanceStaff: 5,
+  verifySerials: 100,
+  loyaltyMembers: 50,
+  feedbackPerMonth: 50,
 };
 
 /** Labels for the plan editor and comparison table. */
@@ -93,6 +123,15 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   apiRequestsPerMonth: "API requests per month", prioritySupport: "Priority support", reports: "Downloadable reports",
   pollQuestions: "Questions per poll", pollResponsesPerMonth: "Poll responses per month", pollExport: "Poll results CSV export",
   maxPaymentAccounts: "M-Pesa payment accounts", paymentRequestsPerMonth: "Customer payments per month", paymentsExport: "Payments CSV export",
+  solutionsExport: "Business tools CSV export",
+  menuItems: "Dishes per menu", menuOrdersPerMonth: "Menu orders per month",
+  queueTicketsPerMonth: "Queue tickets per month", smsPerMonth: "SMS per month",
+  inventoryItems: "Tracked stock items and assets",
+  ticketsPerMonth: "Event tickets per month",
+  attendanceStaff: "Staff on attendance",
+  verifySerials: "Product verification labels",
+  loyaltyMembers: "Loyalty card members",
+  feedbackPerMonth: "Reviews and complaints per month",
 };
 
 export interface Plan {
@@ -284,6 +323,15 @@ export interface Usage {
   pollResponsesThisMonth?: number;
   paymentRequestsThisMonth?: number;
   paymentAccounts?: number;
+  menuOrdersThisMonth?: number;
+  queueTicketsThisMonth?: number;
+  smsThisMonth?: number;
+  inventoryItems?: number;
+  ticketsThisMonth?: number;
+  attendanceStaff?: number;
+  verifySerials?: number;
+  feedbackThisMonth?: number;
+  loyaltyMembers?: number;
 }
 
 export interface Branch { id: string; name: string; code: string | null; address: string | null; city: string | null; country: string | null; phone: string | null; email: string | null; isActive: boolean; qrCount?: number; createdAt: string }

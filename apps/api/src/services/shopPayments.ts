@@ -10,6 +10,7 @@ import { randomToken, sha256 } from "../security.js";
 import { audit } from "./audit.js";
 import { getOrgPlan, unlimited } from "./plans.js";
 import { decryptSecret, encryptSecret } from "./secrets.js";
+import { afterPaymentSettled } from "./paymentHooks.js";
 
 /**
  * Shop payments through Pay QR codes. Money goes straight from the customer to the shop's own Till or Paybill:
@@ -231,7 +232,25 @@ export type StartOutcome =
 
 /** The customer pressed "Pay": record a pending payment and send the STK push to their phone. */
 export async function startShopPayment(qr: any, pay: PayPayload, input: { amount: number; phone: string; reference: string }, ip: string): Promise<StartOutcome> {
-  const acct = await loadPayAccount(qr.org_id, pay.accountId);
+  return startStkPush(qr, { accountId: pay.accountId, title: pay.title, amount: input.amount, phone: input.phone, reference: input.reference }, ip);
+}
+
+/** What an STK push pays for: a Pay code (default), a menu order or event tickets. */
+export interface StkRequest {
+  accountId: string;
+  /** Shop or event name; becomes the M-Pesa transaction description. */
+  title: string;
+  amount: number;
+  phone: string;
+  reference: string;
+  purpose?: "pay" | "order" | "tickets";
+  purposeId?: string | null;
+}
+
+/** Record a pending shop payment for any purpose and send the STK push to the customer's phone. */
+export async function startStkPush(qr: any, req: StkRequest, ip: string): Promise<StartOutcome> {
+  const input = req;
+  const acct = await loadPayAccount(qr.org_id, req.accountId);
   if (!acct || !acct.is_active) return { ok: false, status: 503, title: "Payments are paused", message: "This shop isn't taking payments through this code right now. Please pay at the counter." };
   let d: Daraja;
   try { d = darajaFor(acct); } catch (e: any) { return { ok: false, status: 503, title: "Payments are paused", message: e.message }; }
@@ -256,16 +275,16 @@ export async function startShopPayment(qr: any, pay: PayPayload, input: { amount
     }
     const p = await one(
       db,
-      `INSERT INTO shop_payments (org_id, qr_id, account_id, branch_id, client_id, amount, phone, reference, view_token_hash, ip_hash)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-      [qr.org_id, qr.id, acct.id, qr.branch_id, qr.client_id, input.amount, phone, input.reference || null, sha256(viewToken), ipH],
+      `INSERT INTO shop_payments (org_id, qr_id, account_id, branch_id, client_id, amount, phone, reference, view_token_hash, ip_hash, purpose, purpose_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      [qr.org_id, qr.id, acct.id, qr.branch_id, qr.client_id, input.amount, phone, input.reference || null, sha256(viewToken), ipH, req.purpose ?? "pay", req.purposeId ?? null],
     );
     return { ok: true as const, id: p!.id as string };
   });
   if (!gate.ok) return gate;
 
   // Paybill: the customer's reference (or the shop's default) shows on the shop's statement. Till: Daraja ignores it.
-  const accountRef = (input.reference || acct.default_reference || pay.title).replace(/[^\w\- ]/g, "").slice(0, 12) || "QR";
+  const accountRef = (input.reference || acct.default_reference || req.title).replace(/[^\w\- ]/g, "").slice(0, 12) || "QR";
   const ts = darajaTimestamp();
   let res: Response | null = null;
   let j: any = {};
@@ -278,7 +297,7 @@ export async function startShopPayment(qr: any, pay: PayPayload, input: { amount
       body: JSON.stringify({
         BusinessShortCode: d.shortCode, Password: darajaPassword(d, ts), Timestamp: ts, TransactionType: d.type,
         Amount: input.amount, PartyA: phone, PartyB: d.partyB, PhoneNumber: phone, CallBackURL: callbackUrl(acct),
-        AccountReference: accountRef, TransactionDesc: pay.title.replace(/[^\w ]/g, "").slice(0, 13) || "Payment",
+        AccountReference: accountRef, TransactionDesc: req.title.replace(/[^\w ]/g, "").slice(0, 13) || "Payment",
       }),
     });
     j = await res.json().catch(() => ({}));
@@ -287,7 +306,10 @@ export async function startShopPayment(qr: any, pay: PayPayload, input: { amount
   }
   if (!res?.ok || String(j.ResponseCode) !== "0" || !j.CheckoutRequestID) {
     const why = String(j.errorMessage ?? j.ResponseDescription ?? `STK push failed${res ? ` (${res.status})` : ""}`).slice(0, 300);
-    await system((db) => db.query(`UPDATE shop_payments SET status='failed', result_desc=$2, raw=$3, completed_at=now() WHERE id=$1`, [gate.id, why, JSON.stringify({ push: j })]));
+    await system(async (db) => {
+      await db.query(`UPDATE shop_payments SET status='failed', result_desc=$2, raw=$3, completed_at=now() WHERE id=$1`, [gate.id, why, JSON.stringify({ push: j })]);
+      await afterPaymentSettled(db, gate.id);
+    });
     if (res && (res.status === 401 || res.status === 403 || /credential|auth|passkey|shortcode/i.test(why)))
       await system((db) => db.query(`UPDATE payment_accounts SET last_error=$2 WHERE id=$1`, [acct.id, `M-Pesa rejected a payment request: ${why}`]));
     return { ok: false, status: 502, title: "M-Pesa couldn't send the prompt", message: "Please check the number and try again, or pay at the counter." };
@@ -333,6 +355,7 @@ async function settle(paymentId: string, q: { resultCode: string | null; resultD
       const status = CANCEL_CODES.has(q.resultCode) ? "cancelled" : "failed";
       await db.query(`UPDATE shop_payments SET status=$2, result_code=$3, result_desc=$4, raw=$5, completed_at=now() WHERE id=$1`, [paymentId, status, q.resultCode, q.resultDesc || "Not completed", JSON.stringify(raw)]);
     }
+    await afterPaymentSettled(db, paymentId);
     return one(db, `SELECT * FROM shop_payments WHERE id=$1`, [paymentId]);
   });
 }
@@ -389,9 +412,13 @@ export async function paymentForViewer(paymentId: string, token: string | undefi
 export async function sweepPendingShopPayments(): Promise<number> {
   const rows = await system((db) => many(db, `SELECT id FROM shop_payments WHERE status='pending' AND created_at < now() - interval '2 minutes' ORDER BY created_at LIMIT 200`));
   for (const r of rows) await refreshShopPayment(r.id, 0);
-  const closed = await system((db) => many(db,
-    `UPDATE shop_payments SET status='cancelled', result_desc=coalesce(result_desc, 'No response from the customer'), completed_at=now()
-     WHERE status='pending' AND created_at < now() - interval '30 minutes' RETURNING id`));
+  const closed = await system(async (db) => {
+    const ids = await many(db,
+      `UPDATE shop_payments SET status='cancelled', result_desc=coalesce(result_desc, 'No response from the customer'), completed_at=now()
+       WHERE status='pending' AND created_at < now() - interval '30 minutes' RETURNING id`);
+    for (const r of ids) await afterPaymentSettled(db, r.id);
+    return ids;
+  });
   return rows.length + closed.length;
 }
 
