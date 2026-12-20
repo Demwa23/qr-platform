@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, QR_TYPES, vcardPayload, type QrCode, type QrType } from "@qr/shared";
+import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, PAGE_TEMPLATE_IDS, QR_TYPES, vcardPayload, type QrCode, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { one, many, type Db } from "../db.js";
 import { badRequest, conflict, notFound, planLimit, forbidden } from "../errors.js";
@@ -37,6 +37,7 @@ export function mapQr(r: any): QrCode {
     clientId: r.client_id ?? null,
     productId: r.product_id ?? null,
     category: r.category ?? null,
+    pageTemplate: r.page_template ?? null,
     createdBy: r.created_by ?? null,
     expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
     createdAt: new Date(r.created_at).toISOString(),
@@ -58,6 +59,7 @@ export const createQrSchema = z.object({
   branchId: z.uuid().nullable().optional(),
   clientId: z.uuid().nullable().optional(),
   category: z.string().trim().max(60).nullable().optional(),
+  pageTemplate: z.enum(PAGE_TEMPLATE_IDS).nullable().optional(),
 });
 export type CreateQrInput = z.infer<typeof createQrSchema>;
 
@@ -73,6 +75,7 @@ export const updateQrSchema = z.object({
   branchId: z.uuid().nullable().optional(),
   clientId: z.uuid().nullable().optional(),
   category: z.string().trim().max(60).nullable().optional(),
+  pageTemplate: z.enum(PAGE_TEMPLATE_IDS).nullable().optional(),
 });
 
 /** Reject destinations on the platform blocklist (phishing/malware domains managed by platform admins). */
@@ -191,10 +194,10 @@ export async function createQr(
   const shortCode = input.kind === "dynamic" ? await uniqueShortCode(db) : null;
   const row = await one(
     db,
-    `INSERT INTO qr_codes (org_id, folder_id, name, type, kind, short_code, payload, style, tags, expires_at, created_by, bulk_job_id, campaign_id, branch_id, client_id, product_id, category)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+    `INSERT INTO qr_codes (org_id, folder_id, name, type, kind, short_code, payload, style, tags, expires_at, created_by, bulk_job_id, campaign_id, branch_id, client_id, product_id, category, page_template)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
     [orgId, input.folderId ?? null, input.name, input.type, input.kind, shortCode, JSON.stringify(payload), JSON.stringify(style), input.tags ?? [], input.expiresAt ?? null, actor.userId, opts.bulkJobId ?? null,
-     input.campaignId ?? null, input.branchId ?? null, input.clientId ?? null, productId, input.category || null],
+     input.campaignId ?? null, input.branchId ?? null, input.clientId ?? null, productId, input.category || null, input.pageTemplate ?? null],
   );
   if (productId) await db.query(`UPDATE products SET qr_id=$2 WHERE id=$1 AND qr_id IS NULL`, [productId, row.id]);
   if (input.kind === "dynamic") {
@@ -228,6 +231,7 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
   const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col}=$${vals.length + 2}`); };
   let newPayload: any = null;
   if (input.name !== undefined) set("name", input.name);
+  if (input.pageTemplate !== undefined) set("page_template", input.pageTemplate);
   if (input.payload !== undefined) {
     newPayload = validatePayload(cur.type, input.payload);
     // A poll's questions are its content, not a destination: every plan can edit them (within its poll limits).

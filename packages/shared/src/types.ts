@@ -151,6 +151,8 @@ export interface QrCode {
   clientId?: string | null;
   productId?: string | null;
   category?: string | null;
+  /** Design of the page this code opens; null uses the workspace default. */
+  pageTemplate?: import("./pageTemplates.js").PageTemplate | null;
   createdBy?: string | null;
   blocked?: boolean;
   blockedReason?: string | null;

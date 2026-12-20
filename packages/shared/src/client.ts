@@ -1,6 +1,7 @@
 import type { QrType } from "./content.js";
 import type { PollResults } from "./poll.js";
 import type { QrStyleInput } from "./style.js";
+import type { PageTemplate } from "./pageTemplates.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
 export class ApiRequestError extends Error {
@@ -44,7 +45,7 @@ export interface SiteInfo { brand: { name: string; supportEmail: string; salesEm
 export interface StyleTemplate { id: string; name: string; style: QrStyleInput; createdAt: string }
 export interface OrgDetails {
   id: string; name: string; slug: string; role: Role; createdAt: string; plan: Plan; subscription: Subscription; usage: Usage;
-  profile: OrgProfile; branding: Branding; onboarding: Record<string, boolean>; suspended: boolean; suspendedReason: string | null;
+  profile: OrgProfile; branding: Branding; pageTemplate: PageTemplate; onboarding: Record<string, boolean>; suspended: boolean; suspendedReason: string | null;
   scopeBranchIds: string[] | null; scopeClientIds: string[] | null;
 }
 export interface HistoryEntry { id: number; oldPayload: any; newPayload: any; changedAt: string; changedBy: string | null }
@@ -52,9 +53,9 @@ export interface AuditLog { id: number; action: string; targetType: string | nul
 interface QrRefs { campaignId?: string | null; branchId?: string | null; clientId?: string | null; category?: string | null }
 export interface CreateQrBody extends QrRefs {
   name: string; type: QrType; kind: QrKind; payload: Record<string, unknown>; style?: QrStyleInput;
-  folderId?: string | null; tags?: string[]; expiresAt?: string | null;
+  folderId?: string | null; tags?: string[]; expiresAt?: string | null; pageTemplate?: PageTemplate | null;
 }
-export interface UpdateQrBody extends QrRefs { name?: string; payload?: Record<string, unknown>; style?: QrStyleInput; status?: QrStatus; folderId?: string | null; tags?: string[]; expiresAt?: string | null }
+export interface UpdateQrBody extends QrRefs { name?: string; payload?: Record<string, unknown>; style?: QrStyleInput; status?: QrStatus; folderId?: string | null; tags?: string[]; expiresAt?: string | null; pageTemplate?: PageTemplate | null }
 export interface ListQrQuery { search?: string; type?: QrType; kind?: QrKind; status?: QrStatus; folderId?: string; tag?: string; sort?: string; page?: number; pageSize?: number; campaignId?: string; branchId?: string; clientId?: string; productId?: string; category?: string; expiry?: "expired" | "expiring" | "none" }
 export interface BulkOptions extends QrRefs { kind: QrKind; format: "png" | "svg" | "pdf"; defaultType?: QrType; style?: QrStyleInput; folderId?: string | null; size?: number }
 export type BatchAction = "archive" | "activate" | "pause" | "delete" | "move" | "tag" | "untag" | "campaign" | "branch" | "client" | "category" | "expiry" | "owner";
@@ -140,7 +141,7 @@ export class QrApi {
   createOrg(name: string) { return this.req<{ id: string }>("POST", "/orgs", { body: { name } }); }
   org() { return this.req<OrgDetails>("GET", "/org"); }
   renameOrg(name: string) { return this.req<{ ok: true }>("PATCH", "/org", { body: { name } }); }
-  updateOrg(b: { name?: string; profile?: Partial<OrgProfile>; branding?: Partial<Branding>; onboarding?: Record<string, boolean> }) { return this.req<{ ok: true }>("PATCH", "/org", { body: b }); }
+  updateOrg(b: { name?: string; profile?: Partial<OrgProfile>; branding?: Partial<Branding>; pageTemplate?: PageTemplate; onboarding?: Record<string, boolean> }) { return this.req<{ ok: true }>("PATCH", "/org", { body: b }); }
   deleteOrg(confirm: string) { return this.req<{ ok: true }>("DELETE", "/org", { body: { confirm } }); }
   members() { return this.req<{ items: Member[] }>("GET", "/members"); }
   setMemberRole(userId: string, role: Role) { return this.req<{ ok: true }>("PATCH", `/members/${userId}`, { body: { role } }); }

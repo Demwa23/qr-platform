@@ -11,7 +11,7 @@ import { queueEmail } from "../services/email.js";
 import { assertCanAddMember, assertFeature, getOrgPlan, getUsage } from "../services/plans.js";
 import { assertLogo, brandingSchema, mapBranding } from "../services/branding.js";
 import { notify } from "../services/notifications.js";
-import { API_SCOPES } from "@qr/shared";
+import { API_SCOPES, PAGE_TEMPLATE_IDS } from "@qr/shared";
 import { randomToken, sha256 } from "../security.js";
 
 const roleSchema = z.enum(["admin", "editor", "viewer"]);
@@ -52,7 +52,7 @@ export async function orgRoutes(app: FastifyInstance) {
       return {
         id: org.id, name: org.name, slug: org.slug, role: ctx.role, createdAt: org.created_at, plan, subscription, usage,
         profile: { legalName: org.legal_name, email: org.email, phone: org.phone, website: org.website, address: org.address, country: org.country, taxPin: org.tax_pin, industry: org.industry },
-        branding: mapBranding(org.branding), onboarding: org.onboarding ?? {},
+        branding: mapBranding(org.branding), pageTemplate: org.page_template ?? "classic", onboarding: org.onboarding ?? {},
         suspended: !!org.suspended_at, suspendedReason: org.suspended_reason ?? null,
         scopeBranchIds: ctx.scopeBranchIds, scopeClientIds: ctx.scopeClientIds,
       };
@@ -70,6 +70,8 @@ export async function orgRoutes(app: FastifyInstance) {
         country: z.string().regex(/^[A-Z]{2}$/).optional(), taxPin: optText(40), industry: optText(80),
       }).optional(),
       branding: brandingSchema.optional(),
+      // Scan page design: every plan can choose it.
+      pageTemplate: z.enum(PAGE_TEMPLATE_IDS).optional(),
       onboarding: z.record(z.string().max(40), z.boolean()).optional(),
     }), req.body);
     return ctx.tx(async (db) => {
@@ -86,6 +88,7 @@ export async function orgRoutes(app: FastifyInstance) {
         await assertLogo(db, ctx.orgId, b.branding.logoFileId);
         await db.query(`UPDATE organizations SET branding = branding || $2::jsonb WHERE id=$1`, [ctx.orgId, JSON.stringify(b.branding)]);
       }
+      if (b.pageTemplate) await db.query(`UPDATE organizations SET page_template=$2 WHERE id=$1`, [ctx.orgId, b.pageTemplate]);
       if (b.onboarding) await db.query(`UPDATE organizations SET onboarding = onboarding || $2::jsonb WHERE id=$1`, [ctx.orgId, JSON.stringify(b.onboarding)]);
       await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: b.name && Object.keys(b).length === 1 ? "org.renamed" : "org.updated", targetType: "org", targetId: ctx.orgId, meta: { fields: Object.keys(b), name: b.name }, ip: ctx.ip });
       return { ok: true };
