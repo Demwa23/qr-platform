@@ -11,7 +11,7 @@ import { Studio } from "../components/Studio";
 import { hasScanPage } from "../components/PageTemplates";
 import { errorMessage, isPlanLimit } from "../lib/util";
 
-export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳", menu: "🍽" };
+export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳", menu: "🍽", review: "⭐" };
 const DESCRIPTIONS: Record<QrType, string> = {
   url: "Open a website or landing page", text: "Show a short message", email: "Start an email", phone: "Call a number", sms: "Send a text message",
   wifi: "Join a Wi-Fi network", vcard: "Save a contact", geo: "Open a map location", event: "Add to calendar",
@@ -19,6 +19,7 @@ const DESCRIPTIONS: Record<QrType, string> = {
   poll: "Meeting polls and feedback, answered without sign-in",
   pay: "Customers pay your Till or Paybill by M-Pesa",
   menu: "Menu with table ordering and M-Pesa payment",
+  review: "Customer ratings and complaints, with alerts",
 };
 
 export default function CreateCode() {

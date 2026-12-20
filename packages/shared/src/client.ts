@@ -2,6 +2,7 @@ import type { QrType } from "./content.js";
 import type { PollResults } from "./poll.js";
 import type { QrStyleInput } from "./style.js";
 import type { PageTemplate } from "./pageTemplates.js";
+import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
 import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
@@ -188,6 +189,11 @@ export class QrApi {
   menuOrderSummary(id: string) { return this.req<MenuOrderSummary>("GET", `/qr/${id}/orders/summary`); }
   updateMenuOrder(id: string, orderId: string, b: { status?: OrderStatus; paidCash?: true }) { return this.req<MenuOrder>("PATCH", `/qr/${id}/orders/${orderId}`, { body: b }); }
   async menuOrdersCsv(id: string, q: { from?: string; to?: string } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/orders.csv`, { query: q })).blob(); }
+  // ---------- reviews and complaints ----------
+  feedback(id: string, q: { kind?: FeedbackKind; status?: FeedbackStatus; rating?: number; search?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<FeedbackEntry>>("GET", `/qr/${id}/feedback`, { query: q as Query }); }
+  feedbackSummary(id: string, q: { days?: number } = {}) { return this.req<FeedbackSummary>("GET", `/qr/${id}/feedback/summary`, { query: q }); }
+  updateFeedback(id: string, entryId: string, b: { status?: FeedbackStatus; response?: string | null; internalNote?: string | null }) { return this.req<FeedbackEntry>("PATCH", `/qr/${id}/feedback/${entryId}`, { body: b }); }
+  async feedbackCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/feedback.csv`)).blob(); }
   async menuTableCards(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/menu/table-cards.pdf`)).blob(); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();

@@ -8,9 +8,9 @@ import { audit } from "../services/audit.js";
 import { assertFeature } from "../services/plans.js";
 import { renderPdfSheet } from "../services/export.js";
 import { shortUrl } from "../services/qr.js";
+import { sendCsv } from "../services/toolkit.js";
 import { getTypedQr, listOrders, orderSummary, ordersCsv, readMenu, updateOrder } from "../services/menu.js";
 
-export const csvName = (name: string, what: string) => `${name.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "export"}-${what}.csv`;
 
 const listQuery = z.object({
   status: z.enum(ORDER_STATUSES).optional(), open: z.coerce.boolean().optional(),
@@ -58,7 +58,7 @@ export async function menuRoutes(app: FastifyInstance) {
       await assertFeature(db, ctx.orgId, "solutionsExport", "Exporting orders");
       return { csv: await ordersCsv(db, qr.id, q), name: qr.name };
     });
-    return reply.type("text/csv; charset=utf-8").header("Content-Disposition", `attachment; filename="${csvName(name, "orders")}"`).send(csv);
+    return sendCsv(reply, name, "orders", csv);
   });
 
   /** One card per table: each code pre-fills the table so guests don't have to choose it. */

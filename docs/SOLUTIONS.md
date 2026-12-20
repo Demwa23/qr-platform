@@ -49,3 +49,28 @@ beep for new orders. Mobile: menu builder and a live orders list with the same a
 | Starter | 150 | 2,000 |
 | Business | 500 | 20,000 |
 | Enterprise | Unlimited | Unlimited |
+
+## Customer reviews and complaints (type `review`)
+
+Payload: `{ title, question, categories: string[], allowComplaints, askContact: never | optional | low_ratings, publicReviewUrl, publicReviewMinRating, alertAtOrBelow, acceptingFeedback, thankYouMessage }` (`packages/shared/src/feedback.ts`).
+
+Customers tap 1–5 stars (or choose "Report a problem"), pick a topic and comment. One review per phone per code every
+12 hours; complaints need a phone or email, get a reference (`C-0001`) and a private tracking link where the owner's
+reply appears. Complaints always alert owners and admins (in-app and email); low ratings alert at most once an hour
+per code. After a high rating the page can invite the customer to post on Google (or any public review link).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET / POST | /r/:code, /r/:code/feedback | Form and submission. |
+| GET | /r/:code/feedback/:id?k= | Complaint tracking page (status and reply, never internal notes). |
+| GET | /api/v1/qr/:id/feedback | `kind`, `status`, `rating`, `search`, paging. |
+| GET | /api/v1/qr/:id/feedback/summary | Average, % rated 4–5, distribution, by topic, daily series (`days`, default 30), open complaints, month usage. |
+| PATCH | /api/v1/qr/:id/feedback/:entryId | `{status, response, internalNote}`. Editors and up. Audited. |
+| GET | /api/v1/qr/:id/feedback.csv | Needs `solutionsExport`. |
+
+| Plan | Reviews and complaints per month |
+|---|---|
+| Free | 50 |
+| Starter | 1,000 |
+| Business | 10,000 |
+| Enterprise | Unlimited |

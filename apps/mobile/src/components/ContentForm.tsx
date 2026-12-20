@@ -9,6 +9,7 @@ import { Button, Chip, Field, Input, s } from "./ui";
 import { PollFields } from "./Poll";
 import { PayFields } from "./Payments";
 import { MenuFields } from "./solutions/menu";
+import { ReviewFields } from "./solutions/reviews";
 
 type V = Record<string, any>;
 
@@ -102,6 +103,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
       return <PayFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "menu":
       return <MenuFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "review":
+      return <ReviewFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "document":
       return <DocumentField value={value} onChange={onChange} error={err("fileId")} />;
   }

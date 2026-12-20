@@ -5,6 +5,7 @@ import { randomToken, sha256 } from "../security.js";
 import { getOrgPlan, unlimited } from "./plans.js";
 import { notify, once } from "./notifications.js";
 import { eatDayStart, ipHash } from "./publicKit.js";
+import { allPages, toCsv } from "./csv.js";
 
 /** Menu limits for a workspace's plan, and the payment account must be the workspace's own. */
 export async function assertMenuFitsPlan(db: Db, orgId: string, payload: any): Promise<void> {
@@ -24,12 +25,7 @@ export function readMenu(qr: { payload: unknown }): MenuPayload | null {
   return r.success ? r.data : null;
 }
 
-export async function getTypedQr(db: Db, orgId: string, id: string, type: string, label: string) {
-  const r = await one(db, `SELECT * FROM qr_codes WHERE id=$1 AND org_id=$2`, [id, orgId]);
-  if (!r) throw notFound("QR code");
-  if (r.type !== type) throw badRequest(`This QR code is not ${label}`);
-  return r;
-}
+export { getTypedQr } from "./toolkit.js";
 
 const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : null);
 
@@ -94,17 +90,9 @@ export async function updateOrder(db: Db, qrId: string, orderId: string, b: { st
 }
 
 export async function ordersCsv(db: Db, qrId: string, q: { from?: string; to?: string }): Promise<string> {
-  const { items } = await listOrders(db, qrId, { ...q, pageSize: 200, page: 1 });
-  const all = [...items];
-  for (let page = 2; all.length < 50_000; page++) {
-    const more = await listOrders(db, qrId, { ...q, pageSize: 200, page });
-    if (!more.items.length) break;
-    all.push(...more.items);
-  }
-  const cell = (v: unknown) => { const t = String(v ?? ""); return /^[=+\-@\t\r]/.test(t) ? `'${t}` : /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const all = await allPages((page) => listOrders(db, qrId, { ...q, pageSize: 200, page }));
   const head = ["Date", "Order", "Table", "Customer", "Phone", "Items", "Total (KSh)", "Status", "Payment", "Method", "M-Pesa receipt", "Notes"];
-  const rows = all.map((o) => [o.createdAt, o.number, o.tableLabel, o.customerName, o.phone, o.items.map((l) => `${l.qty} x ${l.name}`).join("; "), o.total, o.status, o.paymentStatus, o.paymentMethod, o.receipt, o.notes]);
-  return [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+  return toCsv(head, all.map((o) => [o.createdAt, o.number, o.tableLabel, o.customerName, o.phone, o.items.map((l) => `${l.qty} x ${l.name}`).join("; "), o.total, o.status, o.paymentStatus, o.paymentMethod, o.receipt, o.notes]));
 }
 
 // ---------------- guests ----------------
