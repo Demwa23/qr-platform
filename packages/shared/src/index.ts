@@ -13,3 +13,4 @@ export * from "./loyalty.js";
 export * from "./verify.js";
 export * from "./attendance.js";
 export * from "./tickets.js";
+export * from "./inventory.js";

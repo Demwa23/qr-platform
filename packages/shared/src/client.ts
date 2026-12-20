@@ -5,6 +5,7 @@ import type { PageTemplate } from "./pageTemplates.js";
 import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
 import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
+import type { AssetStatus, InventoryItem, InventoryItemInput, InventoryMovement, InventorySummary, ItemKind, MovementInput } from "./inventory.js";
 import type { CheckInResult, Ticket, TicketOrder, TicketOrderStatus, TicketSummary } from "./tickets.js";
 import type { AttendanceEvent, AttendanceStaff, AttendanceStaffInput, AttendanceToday, ClockKind, TimesheetRow } from "./attendance.js";
 import type { ReportStatus, VerifyBatch, VerifyBatchInput, VerifyCheck, VerifyReport, VerifyResult, VerifySerial, VerifySummary } from "./verify.js";
@@ -238,6 +239,16 @@ export class QrApi {
   setTicketVoided(id: string, ticketId: string, voided: boolean) { return this.req<Ticket>("PATCH", `/qr/${id}/tickets/${ticketId}`, { body: { voided } }); }
   compTickets(id: string, b: { typeId: string; qty: number; name: string; phone: string }) { return this.req<{ order: TicketOrder; link: string }>("POST", `/qr/${id}/tickets/comp`, { body: b }); }
   async attendeesCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/tickets/attendees.csv`)).blob(); }
+  // ---------- stock & assets ----------
+  inventorySummary(id: string) { return this.req<InventorySummary>("GET", `/qr/${id}/inventory/summary`); }
+  inventoryItems(id: string, q: { search?: string; kind?: ItemKind; status?: AssetStatus; low?: boolean; active?: boolean; page?: number; pageSize?: number } = {}) { return this.req<Paginated<InventoryItem>>("GET", `/qr/${id}/inventory/items`, { query: q as Query }); }
+  createInventoryItem(id: string, b: InventoryItemInput) { return this.req<InventoryItem>("POST", `/qr/${id}/inventory/items`, { body: b }); }
+  updateInventoryItem(id: string, itemId: string, b: { name?: string; sku?: string; unit?: string; reorderLevel?: number; serialNo?: string; notes?: string; active?: boolean }) { return this.req<InventoryItem>("PATCH", `/qr/${id}/inventory/items/${itemId}`, { body: b }); }
+  inventoryMove(id: string, itemId: string, m: MovementInput) { return this.req<{ item: InventoryItem; message: string }>("POST", `/qr/${id}/inventory/items/${itemId}/movements`, { body: m }); }
+  inventoryMovements(id: string, q: { itemId?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<InventoryMovement>>("GET", `/qr/${id}/inventory/movements`, { query: q as Query }); }
+  async inventoryLabelsPdf(id: string, ids?: string[]): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/labels.pdf`, { query: ids?.length ? { ids: ids.join(",") } : {} })).blob(); }
+  async inventoryItemsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/items.csv`)).blob(); }
+  async inventoryMovementsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/movements.csv`)).blob(); }
   attendanceKiosk(id: string) { return this.req<{ url: string; refreshSeconds: number; dayStart: string }>("GET", `/qr/${id}/attendance/kiosk`); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();

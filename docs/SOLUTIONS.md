@@ -214,3 +214,39 @@ Organisers can cancel tickets, issue complimentary tickets (they count towards c
 | Starter | 2,000 |
 | Business | 20,000 |
 | Enterprise | Unlimited |
+
+## Asset and stock tracking (type `inventory`)
+
+Payload: `{ title, description, locations: string[], publicDetails, contactLine, lowStockAlerts }` (`packages/shared/src/inventory.ts`).
+
+Items are **stock** (counted: quantity, unit, SKU, reorder level) or **assets** (one thing: status in use / in store /
+being repaired / lost / retired, assigned person, serial number). Each item gets a random 8-character label code and its
+own QR (`/r/:code/i/:tag`), printed from an A4 labels PDF (all items or selected ones).
+
+Anyone who scans a label sees who owns the item and the `contactLine` (handy for lost equipment); with `publicDetails`
+they also see its status/quantity and location. Staff enter the code's **staff PIN** once on a label page and stay
+signed in on that phone for 8 hours (a signed cookie tied to the PIN version: changing or removing the PIN signs
+everyone out). They can receive, issue (never below zero) and count stock, change an asset's status, assignment or
+location, and add notes. Quantities only change through these movements, so the history is complete; every movement
+records who (user or "staff PIN") and when. When stock falls to its reorder level, owners and admins get an alert
+(once a day per item).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET / POST | /r/:code, /r/:code/find | Register page; type a label code. |
+| GET | /r/:code/i/:tag | Item label page (public view or staff view). |
+| POST | /r/:code/i/:tag/unlock, …/act, /r/:code/lock | Staff PIN sign-in, an update, sign out. |
+| GET | /api/v1/qr/:id/inventory/summary | Items, low stock, units, updates today, assets by status. |
+| GET / POST | /api/v1/qr/:id/inventory/items | `search`, `kind`, `status`, `low`, `active`; POST creates. |
+| PATCH | /api/v1/qr/:id/inventory/items/:itemId | Name, SKU, unit, reorder level, serial, notes, `active`. |
+| POST | /api/v1/qr/:id/inventory/items/:itemId/movements | `{kind: in/out/count/move/status/assign/note, …}`. |
+| GET | /api/v1/qr/:id/inventory/movements | `itemId`, `kind`. |
+| GET | /api/v1/qr/:id/inventory/labels.pdf | `ids` (comma separated, up to 600). |
+| GET | /api/v1/qr/:id/inventory/items.csv, movements.csv | Need `solutionsExport`. |
+
+| Plan | Tracked stock items and assets per workspace |
+|---|---|
+| Free | 50 |
+| Starter | 1,000 |
+| Business | 10,000 |
+| Enterprise | Unlimited |

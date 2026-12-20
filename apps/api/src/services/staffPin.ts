@@ -2,7 +2,7 @@ import { STAFF_PIN_RE } from "@qr/shared";
 import { one, system, type Db } from "../db.js";
 import { badRequest } from "../errors.js";
 import { hashPassword, verifyPassword } from "../security.js";
-import { ipHash } from "./publicKit.js";
+import { ipHash, signForm, verifyForm } from "./publicKit.js";
 
 /**
  * A code's staff PIN lets counter or gate staff act on a customer's phone (add a loyalty stamp, admit a ticket,
@@ -46,3 +46,22 @@ export const pinMessage = (r: PinCheck) =>
   r === "locked" ? "Too many wrong PINs. The staff PIN is locked for 15 minutes; use the dashboard instead."
     : r === "unset" ? "No staff PIN is set for this code yet. The owner can set one on the dashboard."
       : "That PIN isn't right.";
+
+/**
+ * After a correct PIN on a label page, staff get a short session (cookie) so they can make several updates without
+ * typing the PIN each time. It is tied to the PIN's version: changing or removing the PIN ends every session.
+ */
+export const STAFF_SESSION_HOURS = 8;
+async function pinVersion(qrId: string): Promise<string | null> {
+  const r = await system((db) => one(db, `SELECT updated_at FROM qr_staff_pins WHERE qr_id=$1`, [qrId]));
+  return r ? String(new Date(r.updated_at).getTime()) : null;
+}
+export async function staffSessionToken(qrId: string, code: string): Promise<string | null> {
+  const v = await pinVersion(qrId);
+  return v ? signForm(`staff|${v}`, code) : null;
+}
+export async function staffSessionValid(qrId: string, code: string, token: string | undefined): Promise<boolean> {
+  if (!token) return false;
+  const v = await pinVersion(qrId);
+  return !!v && verifyForm(`staff|${v}`, code, token, { minMs: 0, maxMs: STAFF_SESSION_HOURS * 3600_000 }) === "ok";
+}
