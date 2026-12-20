@@ -11,3 +11,4 @@ export * from "./menu.js";
 export * from "./feedback.js";
 export * from "./loyalty.js";
 export * from "./verify.js";
+export * from "./attendance.js";

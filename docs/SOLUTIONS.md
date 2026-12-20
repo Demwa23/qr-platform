@@ -143,3 +143,37 @@ can't be guessed) and its own QR code linking to `/r/:code/v/:serial`. Labels ar
 | Starter | 5,000 |
 | Business | 50,000 |
 | Enterprise | Unlimited |
+
+## Staff attendance (type `attendance`)
+
+Payload: `{ title, workdayStart ("HH:MM" EAT), graceMinutes, requireKiosk, pinEveryTime, acceptingClockIns }` (`packages/shared/src/attendance.ts`).
+
+Managers add staff (name, staff number, optional role) and give each person a 4–6 digit PIN (shown once; stored as a
+scrypt hash; "New PIN" issues another). A staff member scans the workplace code once, types their staff number and PIN,
+and that phone is linked to them (one phone per person; a manager can "Reset phone"). After that, scanning the code shows
+their status and one button: Clock in / Clock out. A second tap within a minute is ignored. The first clock-in after
+`workdayStart + graceMinutes` (East Africa Time) is marked late. 5 wrong PINs lock that person for 15 minutes.
+
+- **Entrance screen (`requireKiosk`)**: the dashboard's "Open entrance screen" page (`/codes/:id/kiosk`) shows a code
+  that changes every 30 seconds (`?k=<window>.<HMAC>`); a link is accepted for about 2 minutes, so a photo of a printed
+  code can't be used from home.
+- **PIN every time (`pinEveryTime`)**: stops someone clocking in on a colleague's phone.
+- **Corrections**: managers add a missed clock-in/out with a reason; shown as "manager" with their name and audited.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | /r/:code | Link form, or the linked person's status and clock button. |
+| POST | /r/:code/link, /r/:code/clock | Signed no-JS forms. |
+| GET / POST | /api/v1/qr/:id/attendance/staff | POST returns `{staff, pin}` (PIN shown once). |
+| PATCH | /api/v1/qr/:id/attendance/staff/:staffId | `{name, staffNo, phone, role, active, newPin, unlinkPhone}`. |
+| GET | /api/v1/qr/:id/attendance/today | Who is in, late, not in; worked minutes. |
+| GET | /api/v1/qr/:id/attendance/timesheet(.csv) | `from`, `to` (YYYY-MM-DD, max 3 months; default this month). CSV `detail=1` lists every event. CSV needs `solutionsExport`. |
+| GET / POST | /api/v1/qr/:id/attendance/events | History; POST `{staffId, kind, at, note}` correction. |
+| GET | /api/v1/qr/:id/attendance/kiosk | `{url, refreshSeconds}` for the entrance screen. |
+
+| Plan | Active staff on attendance per workspace |
+|---|---|
+| Free | 5 |
+| Starter | 25 |
+| Business | 200 |
+| Enterprise | Unlimited |

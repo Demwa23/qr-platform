@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { QrCode, QrType } from "@qr/shared";
 import { MenuOrdersTab } from "./menu";
+import { AttendanceTab } from "./attendance";
 import { VerifyTab } from "./verify";
 import { LoyaltyTab } from "./loyalty";
 import { ReviewsTab } from "./reviews";
@@ -11,6 +12,7 @@ import { ReviewsTab } from "./reviews";
  */
 export const SOLUTIONS: Partial<Record<QrType, { tab: string; settings: string; save: string; Tab: ComponentType<{ qr: QrCode }> }>> = {
   menu: { tab: "Orders", settings: "Menu & settings", save: "Save menu", Tab: MenuOrdersTab },
+  attendance: { tab: "Attendance", settings: "Workplace & settings", save: "Save settings", Tab: AttendanceTab },
   verify: { tab: "Labels", settings: "Product & settings", save: "Save settings", Tab: VerifyTab },
   loyalty: { tab: "Members", settings: "Card & settings", save: "Save settings", Tab: LoyaltyTab },
   review: { tab: "Reviews", settings: "Questions & settings", save: "Save settings", Tab: ReviewsTab },

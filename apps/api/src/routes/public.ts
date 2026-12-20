@@ -19,6 +19,7 @@ import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, su
 import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
 import { payPage } from "./payPublic.js";
 import { menuPage } from "./menuPublic.js";
+import { attendancePage } from "./attendancePublic.js";
 import { verifyPage } from "./verifyPublic.js";
 import { loyaltyPage } from "./loyaltyPublic.js";
 import { reviewPage } from "./reviewPublic.js";
@@ -320,6 +321,8 @@ export async function publicRoutes(app: FastifyInstance) {
         return payPage(reply, code, qr, look);
       case "menu":
         return menuPage(req, reply, code, qr, look);
+      case "attendance":
+        return attendancePage(req, reply, code, qr, look);
       case "verify":
         return verifyPage(req, reply, code, qr, look);
       case "loyalty":
