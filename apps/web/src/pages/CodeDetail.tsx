@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { QR_TYPE_LABELS, normalizeStyle, type QrCode, type QrStyleInput } from "@qr/shared";
+import { PAGE_TEMPLATES, QR_TYPE_LABELS, normalizeStyle, type PageTemplate, type QrCode, type QrStyleInput } from "@qr/shared";
+import { PageTemplatePicker, hasScanPage } from "../components/PageTemplates";
 import { api, useSession } from "../lib/session";
 import { Badge, Button, Card, Confirm, ErrorBox, Field, Input, Loading, PageHeader, QrPreview, Select, Stat, useToast } from "../components/ui";
 import { ContentForm, validatePayload } from "../components/ContentForm";
@@ -155,6 +156,7 @@ function Overview({ qr }: { qr: QrCode }) {
           {lockedDestination && <div className="mb-3"><UpgradePrompt compact title="Changing a dynamic code's destination needs the Starter plan or higher">Your code keeps working and tracking scans. Upgrade to point it somewhere new without reprinting.</UpgradePrompt></div>}
           <fieldset disabled={!editable || !!lockedDestination}><ContentForm type={qr.type} value={payload} onChange={setPayload} errors={errors} showErrors={contentChanged} /></fieldset>
         </Card>
+        {qr.kind === "dynamic" && hasScanPage(qr.type) && <ScanPageDesign qr={qr} editable={editable} />}
         <Card title="Settings" actions={editable && (
           <Button loading={save.isPending} onClick={() => save.mutate({
             name: meta.name, status: meta.status, folderId: meta.folderId || null,
@@ -177,6 +179,28 @@ function Overview({ qr }: { qr: QrCode }) {
         </Card>
       </div>
     </div>
+  );
+}
+
+function ScanPageDesign({ qr, editable }: { qr: QrCode; editable: boolean }) {
+  const s = useSession();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const org = useOrg();
+  const [t, setT] = useState<PageTemplate | null>(qr.pageTemplate ?? null);
+  useEffect(() => setT(qr.pageTemplate ?? null), [qr]);
+  const save = useMutation({
+    mutationFn: () => api.updateQr(qr.id, { pageTemplate: t }),
+    onSuccess: (n) => { qc.setQueryData(["qr", s.org?.id, qr.id], n); toast("Scan page design saved"); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  const orgT = org.data?.pageTemplate ?? "classic";
+  const color = org.data?.plan.limits.customBranding && org.data.branding.primaryColor ? org.data.branding.primaryColor : "#1d4ed8";
+  return (
+    <Card title="Scan page design" actions={editable && <Button loading={save.isPending} disabled={t === (qr.pageTemplate ?? null)} onClick={() => save.mutate()}>Save design</Button>}>
+      <p className="mb-3 text-xs text-slate-500">The look of the page people see after scanning. Changes apply immediately, with no reprinting. {qr.shortUrl && <a className="text-blue-600" href={qr.shortUrl} target="_blank" rel="noopener">Open the page</a>}</p>
+      <PageTemplatePicker value={t} onChange={setT} color={color} disabled={!editable} defaultLabel={`Uses your workspace design (${PAGE_TEMPLATES.find((x) => x.id === orgT)?.label ?? "Classic"}), set in Settings`} />
+    </Card>
   );
 }
 

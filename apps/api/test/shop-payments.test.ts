@@ -392,4 +392,16 @@ describe("shop payments: dashboard", () => {
     const p = (await api(u, "GET", `/shop-payments/${row.id}`)).json();
     expect(p).toMatchObject({ status: "failed", resultDesc: "The balance is insufficient for the transaction." });
   });
+
+  it("Pay pages follow the workspace scan page design and a per-code override", async () => {
+    const { u, qr, code } = await shopWithCode();
+    const app = await getApp();
+    await api(u, "PATCH", "/org", { pageTemplate: "dark" });
+    const dark = (await app.inject({ method: "GET", url: `/r/${code}` })).body;
+    expect(dark).toContain('<body class="pt-dark">');
+    expect(dark).toContain(".pt-dark input.in");
+    expect(dark).toContain("Mama Mboga Shop");
+    await api(u, "PATCH", `/qr/${qr.id}`, { pageTemplate: "elegant" });
+    expect((await app.inject({ method: "GET", url: `/r/${code}` })).body).toContain('<body class="pt-elegant">');
+  });
 });

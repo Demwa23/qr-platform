@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, QR_TYPES, type QrCode, type QrType } from "@qr/shared";
+import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, PAGE_TEMPLATE_IDS, QR_TYPES, vcardPayload, type QrCode, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { one, many, type Db } from "../db.js";
 import { badRequest, conflict, notFound, planLimit, forbidden } from "../errors.js";
@@ -38,6 +38,7 @@ export function mapQr(r: any): QrCode {
     clientId: r.client_id ?? null,
     productId: r.product_id ?? null,
     category: r.category ?? null,
+    pageTemplate: r.page_template ?? null,
     createdBy: r.created_by ?? null,
     expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : null,
     createdAt: new Date(r.created_at).toISOString(),
@@ -59,6 +60,7 @@ export const createQrSchema = z.object({
   branchId: z.uuid().nullable().optional(),
   clientId: z.uuid().nullable().optional(),
   category: z.string().trim().max(60).nullable().optional(),
+  pageTemplate: z.enum(PAGE_TEMPLATE_IDS).nullable().optional(),
 });
 export type CreateQrInput = z.infer<typeof createQrSchema>;
 
@@ -74,6 +76,7 @@ export const updateQrSchema = z.object({
   branchId: z.uuid().nullable().optional(),
   clientId: z.uuid().nullable().optional(),
   category: z.string().trim().max(60).nullable().optional(),
+  pageTemplate: z.enum(PAGE_TEMPLATE_IDS).nullable().optional(),
 });
 
 /** Reject destinations on the platform blocklist (phishing/malware domains managed by platform admins). */
@@ -148,6 +151,10 @@ async function assertContentRefs(db: Db, orgId: string, type: QrType, payload: a
     const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind='document'`, [payload.fileId, orgId]);
     if (!f) throw badRequest("Upload the document first");
   }
+  if (type === "vcard" && payload.photoFileId) {
+    const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [payload.photoFileId, orgId]);
+    if (!f) throw badRequest("Upload the photo first");
+  }
   return null;
 }
 
@@ -189,10 +196,10 @@ export async function createQr(
   const shortCode = input.kind === "dynamic" ? await uniqueShortCode(db) : null;
   const row = await one(
     db,
-    `INSERT INTO qr_codes (org_id, folder_id, name, type, kind, short_code, payload, style, tags, expires_at, created_by, bulk_job_id, campaign_id, branch_id, client_id, product_id, category)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+    `INSERT INTO qr_codes (org_id, folder_id, name, type, kind, short_code, payload, style, tags, expires_at, created_by, bulk_job_id, campaign_id, branch_id, client_id, product_id, category, page_template)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
     [orgId, input.folderId ?? null, input.name, input.type, input.kind, shortCode, JSON.stringify(payload), JSON.stringify(style), input.tags ?? [], input.expiresAt ?? null, actor.userId, opts.bulkJobId ?? null,
-     input.campaignId ?? null, input.branchId ?? null, input.clientId ?? null, productId, input.category || null],
+     input.campaignId ?? null, input.branchId ?? null, input.clientId ?? null, productId, input.category || null, input.pageTemplate ?? null],
   );
   if (productId) await db.query(`UPDATE products SET qr_id=$2 WHERE id=$1 AND qr_id IS NULL`, [productId, row.id]);
   if (input.kind === "dynamic") {
@@ -209,6 +216,15 @@ export async function getQrRow(db: Db, orgId: string, id: string) {
   return r;
 }
 
+/** The part of a payload that counts as its destination. A business card's design (template, colour, photo) is not. */
+function destinationOf(type: QrType, payload: any) {
+  if (type !== "vcard" || !payload) return payload;
+  // Codes saved before card designs existed lack the newer fields; fill defaults so they compare equal.
+  const parsed = vcardPayload.safeParse(payload);
+  const { template: _t, color: _c, photoFileId: _p, ...rest } = parsed.success ? parsed.data : payload;
+  return rest;
+}
+
 export async function updateQr(db: Db, orgId: string, actor: { userId: string | null; apiKeyId?: string | null; ip?: string }, id: string, input: z.infer<typeof updateQrSchema>): Promise<QrCode> {
   const cur = await getQrRow(db, orgId, id);
   if (cur.blocked_at && input.status && input.status !== "archived") throw forbidden("This code was blocked by the platform and cannot be re-activated");
@@ -217,6 +233,7 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
   const set = (col: string, v: unknown) => { vals.push(v); sets.push(`${col}=$${vals.length + 2}`); };
   let newPayload: any = null;
   if (input.name !== undefined) set("name", input.name);
+  if (input.pageTemplate !== undefined) set("page_template", input.pageTemplate);
   if (input.payload !== undefined) {
     newPayload = validatePayload(cur.type, input.payload);
     // A poll's questions are its content, not a destination: every plan can edit them (within its poll limits).
@@ -225,7 +242,7 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
       // A Pay code's amount and wording are shop settings every plan can change; the receiving account is its destination.
       await assertPayAccount(db, orgId, newPayload);
       if (newPayload.accountId !== cur.payload?.accountId) await assertFeature(db, orgId, "editableDestinations", "Moving a Pay code to another M-Pesa account");
-    } else if (cur.kind === "dynamic" && JSON.stringify(newPayload) !== JSON.stringify(cur.payload)) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
+    } else if (cur.kind === "dynamic" && JSON.stringify(destinationOf(cur.type, newPayload)) !== JSON.stringify(destinationOf(cur.type, cur.payload))) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
     await assertDestinationAllowed(db, cur.type, newPayload);
     const pid = await assertContentRefs(db, orgId, cur.type, newPayload);
     if (pid) set("product_id", pid);

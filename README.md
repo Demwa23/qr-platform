@@ -3,6 +3,8 @@
 QR Nexus is a multi-tenant, commercial QR code platform built for Kenyan businesses, with prices in KSh. It includes:
 
 - **QR codes:** static and dynamic codes for 12 content types (URL, text, vCard, Wi-Fi, email, phone, SMS, location, event, product page, social links, PDF document).
+- **Digital business cards:** dynamic contact (vCard) codes open a hosted business card in one of five designs (Classic, Printed card, Modern, Minimal, Executive) with the owner's photo, brand colour, one-tap Call / WhatsApp / Email / Website / Directions, social profiles, Save contact (.vcf with photo) and share links. Free plans can change the design; editing contact details on a dynamic code follows the plan's editable-destinations rule.
+- **Scan page designs:** every hosted scan page (products, polls, documents, social links, events, Wi-Fi, messages, status pages) uses one of five designs: Classic, Modern, Minimal, Dark, Elegant. The workspace default is set in Settings (all plans); any code can pick its own on its page or when created.
 - **Design and generation:** a design studio, and bulk generation from Excel or CSV.
 - **Business tools:** products, campaigns, branches and agency clients with white-label branding, and advanced scan analytics.
 - **Billing:** Free, Starter, Business and Enterprise plans, billed monthly or annually, paid by M-Pesa STK push or card, with invoices, refunds and promotions.

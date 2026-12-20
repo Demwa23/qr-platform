@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, Pressable, Switch, Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
-import { SOCIAL_NETWORKS, type QrType, type Upload } from "@qr/shared";
+import { CARD_TEMPLATES, SOCIAL_NETWORKS, type QrType, type Upload } from "@qr/shared";
 import { api, errorMessage } from "../lib/session";
 import { uploadNative } from "../lib/util";
 import { Button, Chip, Field, Input, s } from "./ui";
@@ -69,7 +69,13 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
           {text("organization", "Company", { autoCapitalize: "words" })}{text("title", "Job title", { autoCapitalize: "words" })}
           {text("phone", "Work phone", { keyboardType: "phone-pad" })}{text("mobile", "Mobile", { keyboardType: "phone-pad" })}
           {text("email", "Email", { keyboardType: "email-address" })}{text("website", "Website", { keyboardType: "url" })}
-          {text("address", "Address", { autoCapitalize: "words" })}{text("note", "Note", { multiline: true, autoCapitalize: "sentences" })}
+          {text("whatsapp", "WhatsApp number (optional)", { keyboardType: "phone-pad" })}
+          {text("address", "Address", { autoCapitalize: "words" })}{text("note", "About (optional)", { multiline: true, autoCapitalize: "sentences" })}
+          <Field label="Business card design">
+            <View style={s.wrap}>
+              {CARD_TEMPLATES.map((t) => <Chip key={t.id} label={t.label} active={(value.template ?? "classic") === t.id} onPress={() => set("template", t.id)} />)}
+            </View>
+          </Field>
           {showErrors && errors._ ? <Text style={s.error}>{errors._}</Text> : null}
         </View>
       );

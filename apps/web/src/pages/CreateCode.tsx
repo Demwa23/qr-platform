@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, QR_TYPE_LABELS, QR_TYPES, type QrKind, type QrStyleInput, type QrType } from "@qr/shared";
+import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, PAGE_TEMPLATES, QR_TYPE_LABELS, QR_TYPES, type PageTemplate, type QrKind, type QrStyleInput, type QrType } from "@qr/shared";
 import { useSearchParams } from "react-router-dom";
 import { OrgRefFields, useOrgRefs } from "../components/OrgRefs";
 import { api, useSession } from "../lib/session";
 import { Button, Card, Field, Input, PageHeader, Select, useToast } from "../components/ui";
 import { ContentForm, DEFAULT_PAYLOADS, validatePayload } from "../components/ContentForm";
 import { Studio } from "../components/Studio";
+import { hasScanPage } from "../components/PageTemplates";
 import { errorMessage, isPlanLimit } from "../lib/util";
 
 export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳" };
@@ -33,6 +34,7 @@ export default function CreateCode() {
   const [name, setName] = useState("");
   const [kind, setKind] = useState<QrKind>("dynamic");
   const [folderId, setFolderId] = useState("");
+  const [pageTemplate, setPageTemplate] = useState<PageTemplate | "">("");
   const [tags, setTags] = useState("");
   const [style, setStyle] = useState<QrStyleInput>(normalizeStyle({}));
   const [step, setStep] = useState<1 | 2>(1);
@@ -61,6 +63,7 @@ export default function CreateCode() {
       const qr = await api.createQr({
         name: name.trim() || `${QR_TYPE_LABELS[type]} code`,
         type, kind, payload, style,
+        pageTemplate: kind === "dynamic" && hasScanPage(type) && pageTemplate ? pageTemplate : null,
         folderId: folderId || null,
         tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
         campaignId: refs.campaignId || null, branchId: refs.branchId || null, clientId: refs.clientId || null, category: refs.category || null,
@@ -115,6 +118,14 @@ export default function CreateCode() {
                     ))}
                   </div>
                 </Field>
+                {kind === "dynamic" && hasScanPage(type) && (
+                  <Field label="Scan page design" hint="What people see after scanning. Change it any time.">
+                    <Select value={pageTemplate} onChange={(e) => setPageTemplate(e.target.value as PageTemplate | "")}>
+                      <option value="">Workspace default</option>
+                      {PAGE_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}: {t.description}</option>)}
+                    </Select>
+                  </Field>
+                )}
                 <Field label="Folder">
                   <Select value={folderId} onChange={(e) => setFolderId(e.target.value)}>
                     <option value="">No folder</option>

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import type { Branding } from "@qr/shared";
+import type { Branding, PageTemplate } from "@qr/shared";
+import { PageTemplatePicker } from "../components/PageTemplates";
 import type { OrgProfile } from "@qr/shared";
 import { useOrg } from "../components/OrgRefs";
 import { BrandingEditor } from "../components/Branding";
@@ -51,6 +52,7 @@ export default function Settings() {
           </Card>
         )}
         {s.can("org:update") && <OrgProfileCard />}
+        {s.can("org:update") && <OrgPageTemplateCard />}
         {s.can("org:update") && <OrgBrandingCard />}
         {s.can("org:delete") && (
           <Card title="Danger zone">
@@ -91,6 +93,27 @@ function OrgProfileCard() {
         </div>
         <Button type="submit" loading={busy}>Save profile</Button>
       </form>
+    </Card>
+  );
+}
+
+function OrgPageTemplateCard() {
+  const org = useOrg();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [t, setT] = useState<PageTemplate | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (org.data) setT(org.data.pageTemplate ?? "classic"); }, [org.data]);
+  if (!org.data || !t) return null;
+  const color = org.data.plan.limits.customBranding && org.data.branding.primaryColor ? org.data.branding.primaryColor : "#1d4ed8";
+  return (
+    <Card title="Scan page design" actions={<Button loading={busy} disabled={t === org.data.pageTemplate} onClick={async () => {
+      setBusy(true);
+      try { await api.updateOrg({ pageTemplate: t }); toast("Scan page design saved"); qc.invalidateQueries({ queryKey: ["org"] }); }
+      catch (err) { toast(errorMessage(err), "error"); } finally { setBusy(false); }
+    }}>Save design</Button>}>
+      <p className="mb-3 text-sm text-slate-600">The default look of every page your codes open when scanned: products, polls, documents, social links, events, Wi-Fi and messages. You can pick a different design for any single code on its page. Contact codes use their own business card designs.</p>
+      <PageTemplatePicker value={t} onChange={(v) => v && setT(v)} color={color} />
     </Card>
   );
 }
