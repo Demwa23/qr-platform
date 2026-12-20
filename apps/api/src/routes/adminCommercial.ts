@@ -26,6 +26,7 @@ const limitsSchema = z.object({
   maxClients: z.number().int().min(-1), whiteLabel: z.boolean(), removeBranding: z.boolean(), customBranding: z.boolean(), excelImport: z.boolean(),
   apiRequestsPerMonth: z.number().int().min(-1), prioritySupport: z.boolean(), reports: z.boolean(),
   pollQuestions: z.number().int().min(-1), pollResponsesPerMonth: z.number().int().min(-1), pollExport: z.boolean(),
+  maxPaymentAccounts: z.number().int().min(-1), paymentRequestsPerMonth: z.number().int().min(-1), paymentsExport: z.boolean(),
 }).partial();
 
 export const planBody = z.object({

@@ -5,6 +5,7 @@ import { sendOutboxEmail } from "./services/email.js";
 import { processBulkJob } from "./services/bulk.js";
 import { expireSubscriptions } from "./services/billing.js";
 import { runUsageAlerts } from "./services/usageAlerts.js";
+import { sweepPendingShopPayments } from "./services/shopPayments.js";
 
 /** Run a single job; returns false when the queue is empty. */
 export async function runOneJob(types?: string[]): Promise<boolean> {
@@ -58,11 +59,17 @@ export async function maintenance(): Promise<void> {
 /** The job loop. Runs until shouldStop() returns true. Used by the standalone worker and by start-all (in-process mode). */
 export async function workerLoop(shouldStop: () => boolean = () => false): Promise<void> {
   let lastMaintenance = 0;
+  let lastPaySweep = 0;
   while (!shouldStop()) {
     try {
       if (Date.now() - lastMaintenance > 3600_000) {
         await maintenance();
         lastMaintenance = Date.now();
+      }
+      // Shop payments whose M-Pesa callback is late are settled by status query within a couple of minutes.
+      if (Date.now() - lastPaySweep > 60_000) {
+        lastPaySweep = Date.now();
+        await sweepPendingShopPayments().catch((e) => console.error("[worker] shop payment sweep failed", e));
       }
       const worked = await runOneJob();
       if (!worked) await new Promise((r) => setTimeout(r, 1000));

@@ -10,12 +10,13 @@ import { ContentForm, DEFAULT_PAYLOADS, validatePayload } from "../components/Co
 import { Studio } from "../components/Studio";
 import { errorMessage, isPlanLimit } from "../lib/util";
 
-export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊" };
+export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳" };
 const DESCRIPTIONS: Record<QrType, string> = {
   url: "Open a website or landing page", text: "Show a short message", email: "Start an email", phone: "Call a number", sms: "Send a text message",
   wifi: "Join a Wi-Fi network", vcard: "Save a contact", geo: "Open a map location", event: "Add to calendar",
   product: "Product page with photos, specs and documents", social: "All your social links on one page", document: "Share a PDF menu, brochure or certificate",
   poll: "Meeting polls and feedback, answered without sign-in",
+  pay: "Customers pay your Till or Paybill by M-Pesa",
 };
 
 export default function CreateCode() {
@@ -99,6 +100,7 @@ export default function CreateCode() {
             <Card title="Content">
               <ContentForm type={type} value={payload} onChange={setPayload} errors={errors} showErrors={showErrors} />
               {type === "product" && payload.productId && <p className="mt-3 text-xs text-slate-500">Tip: you can also create the code from the product page.</p>}
+              {type === "pay" && <p className="mt-3 text-xs text-slate-500">After you print it, customers scan the code, enter their phone number and approve the M-Pesa prompt. Each payment shows up under Payments.</p>}
             </Card>
             <Card title="Settings">
               <div className="space-y-4">

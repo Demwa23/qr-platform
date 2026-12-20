@@ -117,6 +117,7 @@ const SCOPE_FOR: Partial<Record<Permission, ApiScope>> = {
   "reports:read": "analytics:read",
   "products:write": "products:write",
   "campaigns:write": "campaigns:write",
+  "payments:read": "payments:read",
 };
 
 /** Permissions a suspended organization keeps (read-only access, billing and support). */

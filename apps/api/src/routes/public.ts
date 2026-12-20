@@ -15,6 +15,7 @@ import { notify } from "../services/notifications.js";
 import { audit } from "../services/audit.js";
 import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, submitPollResponse, verifyFormToken } from "../services/polls.js";
 import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
+import { payPage } from "./payPublic.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** Only http(s) links are ever rendered as hrefs. */
@@ -284,6 +285,8 @@ export async function publicRoutes(app: FastifyInstance) {
         return productPage(reply, code, qr.product_id ?? p.productId, look);
       case "poll":
         return pollPage(req, reply, code, qr, look);
+      case "pay":
+        return payPage(reply, code, qr, look);
       default:
         return landing(reply, code, qr.type, p, look);
     }
@@ -424,3 +427,6 @@ export async function publicRoutes(app: FastifyInstance) {
     return { brand, announcement, signup };
   });
 }
+
+/** Shared with the Pay code pages (routes/payPublic.ts). */
+export { page, message, lookFor, loadForScan, unavailable, defaultLook, CODE_RE, type Look };

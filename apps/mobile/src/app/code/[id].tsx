@@ -8,11 +8,12 @@ import { Breakdown, ScanBars } from "../../components/Charts";
 import { QuestionResult } from "../../components/Poll";
 import { ContentForm, fromApiPayload, toApiPayload } from "../../components/ContentForm";
 import { Studio } from "../../components/Studio";
+import { PaymentRow, PaymentSummaryStats } from "../../components/Payments";
 import { Badge, Button, Card, Chip, ErrorBox, Input, Loading, QrPreview, s, Stat } from "../../components/ui";
 import { api, errorMessage, useSession } from "../../lib/session";
 import { deviceTz, downloadAndShare, fmtDate, fmtDateTime, slug, statusTone } from "../../lib/util";
 
-type Tab = "responses" | "overview" | "content" | "design" | "analytics" | "history";
+type Tab = "responses" | "overview" | "payments" | "content" | "design" | "analytics" | "history";
 
 export default function CodeDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,7 +24,9 @@ export default function CodeDetail() {
   const qr = q.data;
   const isPoll = qr.type === "poll";
   const tab: Tab = picked ?? (isPoll ? "responses" : "overview");
-  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ["overview", "Overview"], ["content", isPoll ? "Questions" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
+  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ["overview", "Overview"],
+    ...(qr.type === "pay" ? ([["payments", "Payments"]] as [Tab, string][]) : []),
+    ["content", isPoll ? "Questions" : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
     ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "History"]] as [Tab, string][]) : [])];
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
@@ -34,6 +37,7 @@ export default function CodeDetail() {
         </ScrollView>
         {tab === "responses" && <ResponsesTab qr={qr} />}
         {tab === "overview" && <Overview qr={qr} />}
+        {tab === "payments" && <PaymentsTab qr={qr} />}
         {tab === "content" && <ContentTab key={qr.updatedAt} qr={qr} />}
         {tab === "design" && <DesignTab qr={qr} />}
         {tab === "analytics" && <AnalyticsTab qr={qr} />}
@@ -200,6 +204,18 @@ function DesignTab({ qr }: { qr: QrCode }) {
           </Card>
         </>
       ) : <Text style={s.hint}>Viewers cannot change the design.</Text>}
+    </>
+  );
+}
+
+function PaymentsTab({ qr }: { qr: QrCode }) {
+  const q = useQuery({ queryKey: ["shop-payments", "code", qr.id], queryFn: () => api.shopPayments({ qrId: qr.id, pageSize: 30 }), refetchInterval: 10_000 });
+  return (
+    <>
+      <PaymentSummaryStats qrId={qr.id} />
+      {q.isPending ? <Loading /> : q.isError ? <ErrorBox message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : q.data.items.length === 0
+        ? <Card><Text style={s.p}>No payments yet. Scan the code with your phone to try it.</Text></Card>
+        : q.data.items.map((p) => <PaymentRow key={p.id} p={p} showCode={false} />)}
     </>
   );
 }

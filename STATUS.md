@@ -36,23 +36,25 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 | Marketing site: landing, pricing, features, use cases, contact/sales, help centre and FAQ, abuse reports, privacy, terms; per-page SEO tags, sitemap, robots | `site.test.ts`, e2e, built HTML checked |
 | Onboarding checklist, usage warnings, upgrade prompts | e2e, `site.test.ts` |
 | Mobile app: rebrand, product/social/document codes, annual billing with quotes and promos, downgrades, cancel/resume, auto-renew, invoice PDFs | Type check, lint, unit tests, e2e of the app's web build |
+| Pay codes: shops take M-Pesa payments by QR into their own Till or Paybill (per-workspace Daraja keys encrypted at rest, STK push, callbacks confirmed by STK Query, payments dashboard, CSV, plan limits, web and mobile) | `shop-payments.test.ts` (22 tests), `pay.test.ts`, e2e `pay.spec.ts` |
 | Docker image and Compose stack | Rebuilt and booted on 2026-12-19: migrations 001–004 applied, health ok, pricing page and robots served, sign-up, dynamic redirect, 402 gating and annual quote checked, worker running |
 
 ## Test results (latest run)
 
 | Suite | Result |
 |---|---|
-| Shared package (vitest) | 19 / 19 passed |
-| API integration against PostgreSQL 16 (vitest) | 96 / 96 passed, in 15 files |
+| Shared package (vitest) | 24 / 24 passed |
+| API integration against PostgreSQL 16 (vitest) | 118 / 118 passed, in 16 files (2026-12-20) |
 | Mobile unit (vitest) | 7 / 7 passed |
 | Type check: shared, API, web, mobile | 0 errors |
 | Mobile lint (`expo lint`) | 0 problems |
 | Web production build | OK; pre-rendered HTML for each public page |
 | Mobile web export | OK |
-| Browser e2e (Playwright, Chrome) | 11 / 11 passed for desktop and phone layout on 2026-12-20, including the new poll flow. The mobile-app project (Expo web build) was not re-run for the poll change. |
+| Browser e2e (Playwright, Chrome) | 12 / 12 desktop and phone-layout specs passed on 2026-12-20, including the poll and Pay code flows (the mobile-app spec was not re-run) |
 
 ## Known limitations
 
+- **Pay codes:** tested against simulated Daraja responses. Real STK pushes need a shop's own Daraja app (sandbox keys work for a trial). Card payments for shops are not included: taking card money for shops needs Stripe Connect, so the shop is the merchant of record.
 - **Payments:** Stripe and M-Pesa were tested against simulated provider responses, not live sandbox accounts, because that needs your credentials.
   - Card payments are charged in USD, since Stripe doesn't support KES for most accounts. The USD prices are set per plan in admin.
 - **M-Pesa refunds:** reverse the transaction in the Safaricom portal, then record it in admin. Daraja's Reversal API needs separate approval and is not integrated.

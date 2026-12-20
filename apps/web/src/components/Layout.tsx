@@ -44,6 +44,7 @@ const nav = [
   { to: "/codes", label: "QR codes", icon: "▣" },
   { to: "/codes/new", label: "Create", icon: "+" },
   { to: "/products", label: "Products", icon: "◫" },
+  { to: "/payments", label: "Payments", icon: "₭" },
   { to: "/campaigns", label: "Campaigns", icon: "⚑" },
   { to: "/templates", label: "Studio templates", icon: "◐" },
   { to: "/bulk", label: "Bulk generate", icon: "☰" },

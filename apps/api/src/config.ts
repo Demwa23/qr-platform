@@ -55,6 +55,12 @@ const schema = z.object({
   /** Random secret embedded in the M-Pesa callback path, since Daraja callbacks are not signed. */
   MPESA_CALLBACK_SECRET: z.string().optional(),
 
+  /**
+   * Key (64 hex chars, 32 bytes base64, or any random string of 32+ characters) that encrypts shops' Daraja credentials at rest. Falls back to a key derived from
+   * JWT_SECRET; set it explicitly in production so rotating JWT_SECRET doesn't make saved credentials unreadable.
+   */
+  PAYMENT_CREDENTIALS_KEY: z.string().optional(),
+
   RATE_LIMIT_MAX: z.coerce.number().default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),
   REDIS_URL: z.string().optional(),

@@ -95,7 +95,7 @@ export default function Bulk() {
             <Card title={`Match columns · ${fmtNum(parsed.rowCount)} rows found`} actions={<Button variant="ghost" onClick={reset}>Start over</Button>}>
               {parsed.rowCount > maxRows && <p className="mb-3 rounded bg-amber-50 p-2 text-sm text-amber-900">This file has {fmtNum(parsed.rowCount)} rows; your plan allows {fmtNum(maxRows)} per job. Split the file or upgrade.</p>}
               <div className="mb-4 grid gap-4 sm:grid-cols-2">
-                <Field label="Default content type" hint="Used for rows without a type column"><Select value={defaultType} onChange={(e) => setDefaultType(e.target.value as QrType)}>{QR_TYPES.filter((t) => t !== "product" && t !== "document").map((t) => <option key={t} value={t}>{QR_TYPE_LABELS[t]}</option>)}</Select></Field>
+                <Field label="Default content type" hint="Used for rows without a type column"><Select value={defaultType} onChange={(e) => setDefaultType(e.target.value as QrType)}>{QR_TYPES.filter((t) => t !== "product" && t !== "document" && t !== "pay").map((t) => <option key={t} value={t}>{QR_TYPE_LABELS[t]}</option>)}</Select></Field>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {parsed.fields.map((f) => (

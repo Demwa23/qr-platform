@@ -11,7 +11,7 @@ import { errorMessage, fmtDate, fmtDateTime, fmtNum, limitText } from "../lib/ut
 const SCOPE_TEXT: Record<ApiScope, string> = {
   "qr:read": "Read QR codes", "qr:write": "Create and edit QR codes", "analytics:read": "Read analytics and reports",
   "products:read": "Read products", "products:write": "Create and edit products", "campaigns:read": "Read campaigns",
-  "campaigns:write": "Create and edit campaigns", "bulk:write": "Run bulk generation jobs",
+  "campaigns:write": "Create and edit campaigns", "bulk:write": "Run bulk generation jobs", "payments:read": "Read shop payments (Pay codes)",
 };
 const READ: ApiScope[] = API_SCOPES.filter((x) => x.endsWith(":read"));
 

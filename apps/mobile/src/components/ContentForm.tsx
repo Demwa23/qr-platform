@@ -7,6 +7,7 @@ import { api, errorMessage } from "../lib/session";
 import { uploadNative } from "../lib/util";
 import { Button, Chip, Field, Input, s } from "./ui";
 import { PollFields } from "./Poll";
+import { PayFields } from "./Payments";
 
 type V = Record<string, any>;
 
@@ -90,6 +91,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
       return <SocialFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "product":
       return <ProductPicker value={value} onChange={onChange} error={err("productId")} />;
+    case "pay":
+      return <PayFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "document":
       return <DocumentField value={value} onChange={onChange} error={err("fileId")} />;
   }
