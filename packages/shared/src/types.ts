@@ -60,6 +60,10 @@ export interface PlanLimits {
   apiRequestsPerMonth: number;
   prioritySupport: boolean;
   reports: boolean;
+  /** Poll / feedback codes: questions per poll, responses per month across the workspace, CSV export of answers. */
+  pollQuestions: number;
+  pollResponsesPerMonth: number;
+  pollExport: boolean;
 }
 
 /** Safe defaults for any key missing from a stored plan (keeps older plan rows valid). */
@@ -68,6 +72,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   customLogo: false, editableDestinations: false, exportFormats: ["png"], advancedAnalytics: false, campaigns: false, folders: false,
   maxProducts: 1, maxBranches: 0, maxClients: 0, whiteLabel: false, removeBranding: false, customBranding: false, excelImport: false,
   apiRequestsPerMonth: 0, prioritySupport: false, reports: false,
+  pollQuestions: 5, pollResponsesPerMonth: 100, pollExport: false,
 };
 
 /** Labels for the plan editor and comparison table. */
@@ -78,6 +83,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   folders: "Folders", maxProducts: "Product pages", maxBranches: "Branches", maxClients: "Agency client accounts", whiteLabel: "White-label",
   removeBranding: "Remove QR Nexus branding", customBranding: "Custom branding on hosted pages", excelImport: "Excel and CSV import",
   apiRequestsPerMonth: "API requests per month", prioritySupport: "Priority support", reports: "Downloadable reports",
+  pollQuestions: "Questions per poll", pollResponsesPerMonth: "Poll responses per month", pollExport: "Poll results CSV export",
 };
 
 export interface Plan {
@@ -264,6 +270,7 @@ export interface Usage {
   branches?: number;
   clients?: number;
   apiRequestsThisMonth?: number;
+  pollResponsesThisMonth?: number;
 }
 
 export interface Branch { id: string; name: string; code: string | null; address: string | null; city: string | null; country: string | null; phone: string | null; email: string | null; isActive: boolean; qrCount?: number; createdAt: string }

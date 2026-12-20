@@ -6,6 +6,7 @@ import { SOCIAL_NETWORKS, type QrType, type Upload } from "@qr/shared";
 import { api, errorMessage } from "../lib/session";
 import { uploadNative } from "../lib/util";
 import { Button, Chip, Field, Input, s } from "./ui";
+import { PollFields } from "./Poll";
 
 type V = Record<string, any>;
 
@@ -83,6 +84,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
           {text("description", "Description", { multiline: true, autoCapitalize: "sentences" })}
         </View>
       );
+    case "poll":
+      return <PollFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "social":
       return <SocialFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "product":

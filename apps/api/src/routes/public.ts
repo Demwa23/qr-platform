@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { encodeContent, type QrType } from "@qr/shared";
+import { checkPollAnswers, encodeContent, pollPayload, type PollPayload, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { many, one, pool, system } from "../db.js";
 import { notFound } from "../errors.js";
@@ -13,6 +13,8 @@ import { getSetting, type BrandSettings } from "../services/settings.js";
 import { storage } from "../services/storage.js";
 import { notify } from "../services/notifications.js";
 import { audit } from "../services/audit.js";
+import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, submitPollResponse, verifyFormToken } from "../services/polls.js";
+import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** Only http(s) links are ever rendered as hrefs. */
@@ -22,7 +24,7 @@ interface Look { name: string; logoUrl: string | null; primaryColor: string; acc
 
 const defaultLook = (platform: string): Look => ({ name: platform, logoUrl: null, primaryColor: "#1d4ed8", accentColor: "#0f172a", poweredBy: true, platform, reportUrl: null });
 
-function page(reply: FastifyReply, status: number, title: string, body: string, look: Look, opts: { wide?: boolean } = {}) {
+function page(reply: FastifyReply, status: number, title: string, body: string, look: Look, opts: { wide?: boolean; form?: boolean; css?: string } = {}) {
   const color = /^#[0-9a-f]{6}$/i.test(look.primaryColor) ? look.primaryColor : "#1d4ed8";
   const accent = /^#[0-9a-f]{6}$/i.test(look.accentColor) ? look.accentColor : "#0f172a";
   const header = look.logoUrl || look.name !== look.platform
@@ -34,7 +36,7 @@ function page(reply: FastifyReply, status: number, title: string, body: string, 
   return reply
     .code(status)
     .type("text/html; charset=utf-8")
-    .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    .header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action ${opts.form ? "'self'" : "'none'"}; frame-ancestors 'none'`)
     .header("Cache-Control", "no-store")
     .header("X-Robots-Tag", "noindex")
     .header("Referrer-Policy", "no-referrer")
@@ -49,7 +51,7 @@ a.btn.alt{background:#fff;color:var(--c);border:1.5px solid var(--c)}.price{font
 .gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:-4px -4px 16px}.gallery img{scroll-snap-align:start;width:100%;max-height:340px;object-fit:contain;border-radius:12px;background:#f8fafc;flex:0 0 100%}
 table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #eef0f4;vertical-align:top}td:first-child{color:#6b7280;width:40%}
 .meta{color:#6b7280;font-size:.85rem}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{background:#eef2ff;color:var(--c);border-radius:99px;padding:3px 10px;font-size:.8rem}
-footer{text-align:center;color:#6b7280;font-size:.8rem;margin-top:8px}footer a{color:inherit}</style></head>
+footer{text-align:center;color:#6b7280;font-size:.8rem;margin-top:8px}footer a{color:inherit}${opts.css ?? ""}</style></head>
 <body><main class="wrap">${header}${body}<footer>${footer}</footer></main></body></html>`);
 }
 
@@ -121,6 +123,52 @@ function landing(reply: FastifyReply, code: string, type: QrType, p: any, look: 
   }
 }
 
+// ---------- poll / feedback codes ----------
+
+const POLL_COOKIE = "qrp";
+const pollCookieOpts = (code: string) => ({
+  path: `/r/${code}`, httpOnly: true, sameSite: "lax" as const, secure: config.SHORT_URL_BASE.startsWith("https:"), maxAge: 365 * 86400,
+});
+
+function pollDevice(req: FastifyRequest, reply: FastifyReply, code: string): string {
+  const c = req.cookies?.[POLL_COOKIE];
+  if (c && DEVICE_ID_RE.test(c)) return c;
+  const id = newDeviceId();
+  reply.setCookie(POLL_COOKIE, id, pollCookieOpts(code));
+  return id;
+}
+
+function readPoll(qr: any): PollPayload | null {
+  const r = pollPayload.safeParse(qr.payload);
+  return r.success ? r.data : null;
+}
+
+async function publicResults(qr: any, poll: PollPayload) {
+  if (!poll.showResultsToParticipants) return null;
+  return system((db) => pollResults(db, qr, { includeText: false }));
+}
+
+function pollForm(reply: FastifyReply, code: string, poll: PollPayload, deviceId: string, look: Look, state: FormState = {}, status = 200) {
+  return page(reply, status, poll.title, pollFormBody(code, poll, signFormToken(code, deviceId), state), look, { form: true, css: POLL_CSS });
+}
+
+async function pollPage(req: FastifyRequest, reply: FastifyReply, code: string, qr: any, look: Look) {
+  const poll = readPoll(qr);
+  if (!poll) return message(reply, 404, "Poll not available", "This poll can't be shown right now.", look);
+  if (!poll.acceptingResponses) return page(reply, 200, poll.title, thanksBody(poll, "This poll is closed", "The host has stopped collecting answers.", await publicResults(qr, poll)), look, { css: POLL_CSS });
+  const deviceId = pollDevice(req, reply, code);
+  if (poll.oneResponsePerDevice && (await hasResponded(qr.id, deviceId)))
+    return page(reply, 200, poll.title, thanksBody(poll, "You've already answered", "Thanks for taking part. Each device can answer once.", await publicResults(qr, poll)), look, { css: POLL_CSS });
+  return pollForm(reply, code, poll, deviceId, look);
+}
+
+/** Parse application/x-www-form-urlencoded into name → all values (repeated names are kept). */
+function parseForm(body: string): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of new URLSearchParams(body)) (out[k] ??= []).push(v);
+  return out;
+}
+
 function scanMeta(req: FastifyRequest) {
   const h = req.headers;
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -144,7 +192,7 @@ async function loadForScan(code: string) {
   return system((db) =>
     one(
       db,
-      `SELECT q.id, q.org_id, q.type, q.payload, q.status, q.expires_at, q.blocked_at, q.campaign_id, q.branch_id, q.client_id, q.product_id,
+      `SELECT q.id, q.org_id, q.name, q.type, q.payload, q.status, q.expires_at, q.blocked_at, q.campaign_id, q.branch_id, q.client_id, q.product_id,
               o.name AS org_name, o.branding AS org_branding, o.suspended_at AS org_suspended,
               c.status AS campaign_status, c.starts_at AS campaign_starts, c.ends_at AS campaign_ends, c.stop_scans_after_end,
               cl.name AS client_name, cl.branding AS client_branding
@@ -234,8 +282,61 @@ export async function publicRoutes(app: FastifyInstance) {
       }
       case "product":
         return productPage(reply, code, qr.product_id ?? p.productId, look);
+      case "poll":
+        return pollPage(req, reply, code, qr, look);
       default:
         return landing(reply, code, qr.type, p, look);
+    }
+  });
+
+  // Poll answers are posted as a plain HTML form (no JavaScript needed on the participant's phone).
+  app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string", bodyLimit: 64 * 1024 }, (_req, body, done) => {
+    try { done(null, parseForm(String(body))); } catch (e) { done(e as Error, undefined); }
+  });
+
+  /** A participant submits a poll. Anonymous; protected by a signed form token, a device cookie, a honeypot and rate limits. */
+  app.post("/r/:code/respond", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const { code } = req.params as { code: string };
+    const brand = await getSetting<BrandSettings>("brand");
+    if (!CODE_RE.test(code)) return message(reply, 404, "QR code not found", "This code doesn't exist.", defaultLook(brand.name));
+    const qr = await loadForScan(code);
+    if (!qr || qr.type !== "poll") return message(reply, 404, "Poll not found", "This poll doesn't exist or was deleted.", defaultLook(brand.name));
+    const look = await lookFor(qr, code);
+    const blocked = unavailable(qr);
+    if (blocked) return message(reply, blocked[0], blocked[1], blocked[2], { ...look, reportUrl: qr.blocked_at ? null : look.reportUrl });
+    const poll = readPoll(qr);
+    if (!poll) return message(reply, 404, "Poll not available", "This poll can't be shown right now.", look);
+    const css = { css: POLL_CSS };
+    if (!poll.acceptingResponses) return page(reply, 200, poll.title, thanksBody(poll, "This poll is closed", "The host stopped collecting answers before yours arrived.", await publicResults(qr, poll)), look, css);
+
+    const fields = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, string[]>;
+    const values = formAnswers(fields);
+    const cookie = req.cookies?.[POLL_COOKIE];
+    const token = verifyFormToken(code, fields.t?.[0]);
+    const deviceId = cookie && DEVICE_ID_RE.test(cookie) ? cookie : token.ok ? token.deviceId : pollDevice(req, reply, code);
+    if (!cookie || !DEVICE_ID_RE.test(cookie)) reply.setCookie(POLL_COOKIE, deviceId, pollCookieOpts(code));
+
+    // Bots fill every field; people never see this one. Pretend it worked and store nothing.
+    if (fields.website?.[0]) return page(reply, 200, poll.title, thanksBody(poll, "Thank you!", poll.thankYouMessage || "Your answers were recorded."), look, css);
+    if (!token.ok) {
+      const alert = token.reason === "too_fast" ? "That was quick! Check your answers and submit again." : "This form had expired. Your answers are still here, please submit again.";
+      return pollForm(reply, code, poll, deviceId, look, { values, alert }, 400);
+    }
+    const { answers, errors } = checkPollAnswers(poll.questions, values);
+    if (Object.keys(errors).length) return pollForm(reply, code, poll, deviceId, look, { values, errors, alert: errors._ ? undefined : "Some answers need attention." }, 400);
+
+    const outcome = await submitPollResponse(qr, deviceId, req.ip, answers);
+    switch (outcome) {
+      case "ok":
+        return page(reply, 200, poll.title, thanksBody(poll, "Thank you!", poll.thankYouMessage || "Your answers were recorded.", await publicResults(qr, poll)), look, css);
+      case "duplicate":
+        return page(reply, 409, poll.title, thanksBody(poll, "You've already answered", "Thanks for taking part. Each device can answer once.", await publicResults(qr, poll)), look, css);
+      case "closed":
+        return page(reply, 200, poll.title, thanksBody(poll, "This poll is closed", "The host stopped collecting answers before yours arrived."), look, css);
+      case "limit":
+        return message(reply, 503, "This poll can't take more answers", "The host's plan has reached its response limit for this month. Please let them know.", look);
+      case "flood":
+        return message(reply, 429, "Too many answers from your network", "Please wait a few minutes and try again.", look);
     }
   });
 

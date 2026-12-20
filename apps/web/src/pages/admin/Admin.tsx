@@ -207,11 +207,12 @@ const NUM_LIMITS: [keyof PlanLimits, string, string?][] = [
   ["maxDynamicQr", "Dynamic codes"], ["maxStaticQr", "Static codes"], ["monthlyScans", "Tracked scans / month"], ["teamMembers", "Team members"],
   ["maxProducts", "Product pages"], ["maxBranches", "Branches", "0 = off"], ["maxClients", "Agency clients", "0 = off"], ["bulkMaxRows", "Bulk rows per job", "0 = off"],
   ["analyticsRetentionDays", "Analytics history (days)"], ["apiRequestsPerMonth", "API requests / month"],
+  ["pollQuestions", "Questions per poll"], ["pollResponsesPerMonth", "Poll responses / month"],
 ];
 const BOOL_LIMITS: [keyof PlanLimits, string][] = [
   ["editableDestinations", "Edit dynamic destinations"], ["customLogo", "Logo in codes"], ["folders", "Folders"], ["campaigns", "Campaigns"], ["advancedAnalytics", "Advanced analytics"],
   ["reports", "PDF/CSV reports"], ["excelImport", "Excel import/export"], ["customBranding", "Custom landing-page branding"], ["removeBranding", "Remove QR Nexus branding"],
-  ["whiteLabel", "White-label clients"], ["apiAccess", "API access"], ["prioritySupport", "Priority support"],
+  ["whiteLabel", "White-label clients"], ["apiAccess", "API access"], ["prioritySupport", "Priority support"], ["pollExport", "Poll CSV export"],
 ];
 
 function PlanEditor({ plan }: { plan: Plan }) {

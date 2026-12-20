@@ -66,6 +66,15 @@ The typed client in `packages/shared/src/client.ts` (`QrApi`) covers every endpo
 | GET | /analytics/report | `format=pdf or csv`; needs reports on the plan |
 | CRUD | /folders, /templates | |
 
+## Polls and feedback (type `poll`)
+A poll is a dynamic code whose payload holds the questions: `{ title, description, questions: [{ id, kind: single | multiple | rating | text, label, options, required, ratingMax }], acceptingResponses, oneResponsePerDevice, showResultsToParticipants, thankYouMessage }`. Create and edit it with `POST /qr` and `PATCH /qr/:id` like any code. Question ids must stay the same across edits so results stay attached. Every plan can edit poll questions; the number of questions is limited by `pollQuestions`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | /qr/:id/poll/results | Totals per option, rating averages and distribution, text answers (newest first). Polled every few seconds by the live results screen. |
+| GET | /qr/:id/poll/responses.csv | One row per response. Needs `pollExport` on the plan. Cells that start with `= + - @` are prefixed with `'` so spreadsheets don't run them. |
+| DELETE | /qr/:id/poll/responses | Clears every answer, so the code can be reused at the next meeting. Owner or admin. Audited. |
+
 ## Products, campaigns, branches, clients
 | Method | Path | Notes |
 |---|---|---|
@@ -132,7 +141,8 @@ The typed client in `packages/shared/src/client.ts` (`QrApi`) covers every endpo
 - Jobs: `GET /admin/jobs`, `POST /admin/jobs/:id/retry`
 
 ## Public
-- `GET /r/:code`: the dynamic QR redirect or landing page (product pages, social link pages, documents via `/r/:code/file`). Product pages show only published products and their public product fields, never workspace, owner or internal data.
+- `GET /r/:code`: the dynamic QR redirect or landing page (product pages, social link pages, documents via `/r/:code/file`, poll answer forms).
+- `POST /r/:code/respond`: a participant's poll answers, as a plain HTML form (no JavaScript, no account). Protected by a signed form token (must be at least 1.5 seconds and at most 12 hours old), a device cookie for one answer per device, a honeypot field, 20 posts per minute per IP, at most 150 answers per poll per network in 10 minutes, and the plan's monthly response quota. Only HMACs of the device token and IP are stored. Product pages show only published products and their public product fields, never workspace, owner or internal data.
 - `GET /api/v1/public/site`: brand, contact details, announcement and public plans for the marketing site.
 - `POST /api/v1/public/sales-leads`, `POST /public/contact`, `POST /api/v1/public/abuse-reports`: rate-limited forms.
 - `GET /robots.txt`, `GET /sitemap.xml`.

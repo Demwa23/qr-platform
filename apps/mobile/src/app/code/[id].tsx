@@ -5,22 +5,25 @@ import { useMemo, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Share, Text, View } from "react-native";
 import { can, normalizeStyle, QR_TYPE_LABELS, summarizeContent, validatePayload, type QrCode, type QrStatus, type QrStyle } from "@qr/shared";
 import { Breakdown, ScanBars } from "../../components/Charts";
+import { QuestionResult } from "../../components/Poll";
 import { ContentForm, fromApiPayload, toApiPayload } from "../../components/ContentForm";
 import { Studio } from "../../components/Studio";
 import { Badge, Button, Card, Chip, ErrorBox, Input, Loading, QrPreview, s, Stat } from "../../components/ui";
 import { api, errorMessage, useSession } from "../../lib/session";
 import { deviceTz, downloadAndShare, fmtDate, fmtDateTime, slug, statusTone } from "../../lib/util";
 
-type Tab = "overview" | "content" | "design" | "analytics" | "history";
+type Tab = "responses" | "overview" | "content" | "design" | "analytics" | "history";
 
 export default function CodeDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useQuery({ queryKey: ["qr", id], queryFn: () => api.getQr(id) });
-  const [tab, setTab] = useState<Tab>("overview");
+  const [picked, setTab] = useState<Tab | null>(null);
   if (q.isPending) return <Loading />;
   if (q.isError) return <View style={s.scroll}><ErrorBox message={errorMessage(q.error)} onRetry={() => q.refetch()} /></View>;
   const qr = q.data;
-  const tabs: [Tab, string][] = [["overview", "Overview"], ["content", qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
+  const isPoll = qr.type === "poll";
+  const tab: Tab = picked ?? (isPoll ? "responses" : "overview");
+  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ["overview", "Overview"], ["content", isPoll ? "Questions" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
     ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "History"]] as [Tab, string][]) : [])];
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
@@ -29,6 +32,7 @@ export default function CodeDetail() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 8 }}>
           {tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} />)}
         </ScrollView>
+        {tab === "responses" && <ResponsesTab qr={qr} />}
         {tab === "overview" && <Overview qr={qr} />}
         {tab === "content" && <ContentTab key={qr.updatedAt} qr={qr} />}
         {tab === "design" && <DesignTab qr={qr} />}
@@ -153,7 +157,8 @@ function ContentTab({ qr }: { qr: QrCode }) {
   const submit = () => {
     setShow(true);
     if (Object.keys(errors).length || !name.trim()) return;
-    save.mutate({ name: name.trim(), payload }, { onSuccess: () => Alert.alert(qr.kind === "dynamic" ? "Destination updated" : "Saved", qr.kind === "dynamic" ? "Scans now go to the new destination. The printed code stays the same." : undefined) });
+    const isPoll = qr.type === "poll";
+    save.mutate({ name: name.trim(), payload }, { onSuccess: () => Alert.alert(isPoll ? "Poll saved" : qr.kind === "dynamic" ? "Destination updated" : "Saved", isPoll ? "Participants see the changes the next time they open it." : qr.kind === "dynamic" ? "Scans now go to the new destination. The printed code stays the same." : undefined) });
   };
 
   if (!editable) return <Card><Text style={s.p}>{summarizeContent(qr.type, qr.payload)}</Text><Text style={s.hint}>Viewers cannot edit codes.</Text></Card>;
@@ -164,7 +169,7 @@ function ContentTab({ qr }: { qr: QrCode }) {
         <Text style={s.label}>Name</Text>
         <Input value={name} onChangeText={setName} accessibilityLabel="Code name" style={{ marginBottom: 12 }} />
         <ContentForm type={qr.type} value={value} onChange={setValue} errors={errors} showErrors={show} />
-        <Button title={qr.kind === "dynamic" ? "Update destination" : "Save content"} onPress={submit} loading={save.isPending} />
+        <Button title={qr.type === "poll" ? "Save poll" : qr.kind === "dynamic" ? "Update destination" : "Save content"} onPress={submit} loading={save.isPending} />
       </Card>
     </>
   );
@@ -241,6 +246,49 @@ function HistoryTab({ qr }: { qr: QrCode }) {
           <Text style={s.p}>{summarizeContent(qr.type, e.newPayload)}</Text>
         </Card>
       ))}
+    </>
+  );
+}
+
+function ResponsesTab({ qr }: { qr: QrCode }) {
+  const { org } = useSession();
+  const qc = useQueryClient();
+  const save = useSaveQr(qr);
+  const sub = useQuery({ queryKey: ["subscription"], queryFn: () => api.subscription() });
+  const r = useQuery({ queryKey: ["qr", qr.id, "poll"], queryFn: () => api.pollResults(qr.id), refetchInterval: 5000 });
+  const [busy, setBusy] = useState(false);
+  const payload = qr.payload as any;
+  const open = payload.acceptingResponses !== false;
+  const canExport = !!sub.data?.plan.limits.pollExport;
+  const clear = () => Alert.alert("Clear all responses?", "Every answer is deleted for good and everyone can answer again. Export the CSV first if you need a copy.", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Clear", style: "destructive", onPress: async () => {
+      try { const d = await api.clearPollResponses(qr.id); qc.invalidateQueries({ queryKey: ["qr", qr.id, "poll"] }); Alert.alert(`Cleared ${d.deleted} responses`); }
+      catch (e) { Alert.alert("Could not clear", errorMessage(e)); }
+    } },
+  ]);
+  return (
+    <>
+      <Card style={{ alignItems: "center" }}>
+        <QrPreview content={qr.encodedContent} style={qr.style} size={200} />
+        <Text style={[s.hint, { textAlign: "center", marginTop: 8 }]}>Participants scan this and answer on their phone. No app or sign-in needed.</Text>
+      </Card>
+      <View style={s.row}><Stat label="Responses" value={r.data?.total ?? 0} /><Stat label="Status" value={open ? "Open" : "Closed"} /></View>
+      {org && can(org.role, "qr:write") && (
+        <Button title={open ? "Close poll" : "Reopen poll"} variant="secondary" loading={save.isPending} style={{ marginVertical: 8 }}
+          onPress={() => save.mutate({ payload: { ...payload, acceptingResponses: !open } })} />
+      )}
+      {r.isPending ? <Loading /> : r.isError ? <ErrorBox message={errorMessage(r.error)} onRetry={() => r.refetch()} /> : r.data.total === 0
+        ? <Card><Text style={s.hint}>No responses yet. Results appear here live as people answer.</Text></Card>
+        : r.data.questions.map((q) => <Card key={q.id}><QuestionResult q={q} /></Card>)}
+      <Button title={canExport ? "Export responses (CSV)" : "CSV export needs a paid plan"} variant="secondary" disabled={!canExport} loading={busy} style={{ marginBottom: 8 }} onPress={async () => {
+        setBusy(true);
+        try { await downloadAndShare(`/qr/${qr.id}/poll/responses.csv`, `${slug(qr.name)}-responses.csv`, "csv"); }
+        catch (e) { Alert.alert("Export failed", errorMessage(e)); }
+        finally { setBusy(false); }
+      }} />
+      {org && can(org.role, "qr:delete") && !!r.data?.total && <Button title="Clear all responses" variant="danger" onPress={clear} />}
+      <Text style={[s.hint, { marginTop: 10 }]}>For a projector, open this code on the web dashboard and choose {"\u201c"}Present live results{"\u201d"}.</Text>
     </>
   );
 }
