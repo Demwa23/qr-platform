@@ -5,6 +5,7 @@ import type { PageTemplate } from "./pageTemplates.js";
 import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
 import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
+import type { CheckInResult, Ticket, TicketOrder, TicketOrderStatus, TicketSummary } from "./tickets.js";
 import type { AttendanceEvent, AttendanceStaff, AttendanceStaffInput, AttendanceToday, ClockKind, TimesheetRow } from "./attendance.js";
 import type { ReportStatus, VerifyBatch, VerifyBatchInput, VerifyCheck, VerifyReport, VerifyResult, VerifySerial, VerifySummary } from "./verify.js";
 import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
@@ -229,6 +230,14 @@ export class QrApi {
   async attendanceTimesheetCsv(id: string, q: { from?: string; to?: string; detail?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/attendance/timesheet.csv`, { query: { from: q.from, to: q.to, detail: q.detail ? "1" : "0" } as Query })).blob(); }
   attendanceEvents(id: string, q: { staffId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<AttendanceEvent>>("GET", `/qr/${id}/attendance/events`, { query: q as Query }); }
   addAttendanceEvent(id: string, b: { staffId: string; kind: ClockKind; at: string; note: string }) { return this.req<{ id: string }>("POST", `/qr/${id}/attendance/events`, { body: b }); }
+  // ---------- event tickets ----------
+  ticketSummary(id: string) { return this.req<TicketSummary>("GET", `/qr/${id}/tickets/summary`); }
+  ticketOrders(id: string, q: { status?: TicketOrderStatus; search?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<TicketOrder>>("GET", `/qr/${id}/tickets/orders`, { query: q as Query }); }
+  eventTickets(id: string, q: { search?: string; typeId?: string; checkedIn?: boolean; page?: number; pageSize?: number } = {}) { return this.req<Paginated<Ticket>>("GET", `/qr/${id}/tickets`, { query: q as Query }); }
+  checkInTicket(id: string, code: string) { return this.req<CheckInResult>("POST", `/qr/${id}/tickets/checkin`, { body: { code } }); }
+  setTicketVoided(id: string, ticketId: string, voided: boolean) { return this.req<Ticket>("PATCH", `/qr/${id}/tickets/${ticketId}`, { body: { voided } }); }
+  compTickets(id: string, b: { typeId: string; qty: number; name: string; phone: string }) { return this.req<{ order: TicketOrder; link: string }>("POST", `/qr/${id}/tickets/comp`, { body: b }); }
+  async attendeesCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/tickets/attendees.csv`)).blob(); }
   attendanceKiosk(id: string) { return this.req<{ url: string; refreshSeconds: number; dayStart: string }>("GET", `/qr/${id}/attendance/kiosk`); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();

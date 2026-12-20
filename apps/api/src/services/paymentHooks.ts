@@ -10,5 +10,8 @@ export async function afterPaymentSettled(db: Db, paymentId: string): Promise<vo
   if (p.purpose === "order") {
     const { onOrderPayment } = await import("./menu.js");
     await onOrderPayment(db, p);
+  } else if (p.purpose === "tickets") {
+    const { onTicketPayment } = await import("./tickets.js");
+    await onTicketPayment(db, p);
   }
 }

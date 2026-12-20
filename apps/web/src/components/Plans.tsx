@@ -61,6 +61,7 @@ const ROWS: Row[] = [
   { group: "Business tools", label: "Loyalty members", get: (l) => limitText(l.loyaltyMembers) },
   { group: "Business tools", label: "Product verification labels", get: (l) => limitText(l.verifySerials) },
   { group: "Business tools", label: "Staff on attendance", get: (l) => limitText(l.attendanceStaff) },
+  { group: "Business tools", label: "Event tickets per month", get: (l) => limitText(l.ticketsPerMonth) },
   { group: "Business tools", label: "CSV export (orders, reviews, attendance and more)", get: (l) => yes(l.solutionsExport) },
   { group: "Agency", label: "Client accounts", get: (l) => (l.maxClients === 0 ? yes(false) : limitText(l.maxClients)) },
   { group: "Agency", label: "White-label client branding", get: (l) => yes(l.whiteLabel) },

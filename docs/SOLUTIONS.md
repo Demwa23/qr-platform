@@ -177,3 +177,40 @@ their status and one button: Clock in / Clock out. A second tap within a minute 
 | Starter | 25 |
 | Business | 200 |
 | Enterprise | Unlimited |
+
+## Event tickets (type `ticket`)
+
+Payload: `{ title, venue, startsAt, endsAt, description, ticketTypes: [{ id, name, description, price, quantity, maxPerOrder, onSale }], accountId, acceptingOrders, askEmail, terms }` (`packages/shared/src/tickets.ts`). Times are East Africa Time (`YYYY-MM-DDTHH:MM`). Any paid type needs `accountId` (one of the workspace's M-Pesa accounts, as for Pay codes).
+
+Buyers scan the event code, choose quantities per type and enter their name and phone. Prices come from the event on the
+server. **Free** orders get tickets at once. **Paid** orders hold the seats for 10 minutes and send an M-Pesa prompt
+(`shop_payments.purpose = 'tickets'`) to the organiser's own Till/Paybill; when M-Pesa confirms, the tickets are issued in
+the same transaction (`services/paymentHooks.ts`). A cancelled or failed payment frees the seats and the buyer can retry
+from the order page; a late success still gets its tickets. Sales stop when the event ends.
+
+Every ticket has its own secret code (12 Crockford base32 characters) and QR (`/r/:code/k/:ticket`). The order page
+(`/r/:code/t/:orderId?k=<secret>`) shows all tickets. At the gate a ticket is admitted **once**:
+- the mobile app's Tickets tab → "Scan tickets at the gate" (camera), or the dashboard's gate page `/codes/:id/gate`
+  (camera via BarcodeDetector in Chrome, or type the code) → `POST /qr/:id/tickets/checkin`;
+- or any phone camera opens the ticket page and staff admit it with the code's **staff PIN** (same PIN mechanism as loyalty).
+Results: admitted (green), already checked in at HH:MM (amber), cancelled / not for this event / unknown (red).
+Organisers can cancel tickets, issue complimentary tickets (they count towards capacity and the plan) and export attendees.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET / POST | /r/:code, /r/:code/tickets | Event page and order. |
+| GET / POST | /r/:code/t/:orderId, …/pay | Order + tickets page (`k` secret), retry payment. |
+| GET / POST | /r/:code/k/:ticket, …/checkin | Single ticket; gate PIN admit. |
+| GET | /api/v1/qr/:id/tickets/summary | Per type sold/held/checked in, revenue, month usage. |
+| GET | /api/v1/qr/:id/tickets/orders, /api/v1/qr/:id/tickets | `status`, `search`; attendees `search`, `typeId`, `checkedIn`. |
+| POST | /api/v1/qr/:id/tickets/checkin | `{code}`: a scanned ticket link or typed code. Editors and up. |
+| PATCH | /api/v1/qr/:id/tickets/:ticketId | `{voided}`. Audited. |
+| POST | /api/v1/qr/:id/tickets/comp | `{typeId, qty, name, phone}` → `{order, link}`. Audited. |
+| GET | /api/v1/qr/:id/tickets/attendees.csv | Needs `solutionsExport`. |
+
+| Plan | Event tickets issued per month (workspace) |
+|---|---|
+| Free | 100 |
+| Starter | 2,000 |
+| Business | 20,000 |
+| Enterprise | Unlimited |

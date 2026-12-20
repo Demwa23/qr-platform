@@ -87,7 +87,8 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
        (SELECT count(*) FROM feedback_entries WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS feedback,
        (SELECT count(*) FROM loyalty_cards WHERE org_id=$1) AS loyalty_members,
        (SELECT count(*) FROM verify_serials WHERE org_id=$1) AS verify_serials,
-       (SELECT count(*) FROM attendance_staff WHERE org_id=$1 AND active) AS attendance_staff`,
+       (SELECT count(*) FROM attendance_staff WHERE org_id=$1 AND active) AS attendance_staff,
+       (SELECT count(*) FROM tickets WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS tickets_month`,
     [orgId],
   );
   return {
@@ -96,6 +97,7 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
     pollResponsesThisMonth: r.poll_responses,
     paymentRequestsThisMonth: r.payment_requests, paymentAccounts: r.payment_accounts,
     menuOrdersThisMonth: r.menu_orders,
+    ticketsThisMonth: r.tickets_month,
     attendanceStaff: r.attendance_staff,
     verifySerials: r.verify_serials,
     loyaltyMembers: r.loyalty_members,
