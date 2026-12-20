@@ -5,6 +5,7 @@ import type { PageTemplate } from "./pageTemplates.js";
 import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
 import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
+import type { QueueTicket, QueueToday, SmsLog } from "./queue.js";
 import type { AssetStatus, InventoryItem, InventoryItemInput, InventoryMovement, InventorySummary, ItemKind, MovementInput } from "./inventory.js";
 import type { CheckInResult, Ticket, TicketOrder, TicketOrderStatus, TicketSummary } from "./tickets.js";
 import type { AttendanceEvent, AttendanceStaff, AttendanceStaffInput, AttendanceToday, ClockKind, TimesheetRow } from "./attendance.js";
@@ -249,6 +250,13 @@ export class QrApi {
   async inventoryLabelsPdf(id: string, ids?: string[]): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/labels.pdf`, { query: ids?.length ? { ids: ids.join(",") } : {} })).blob(); }
   async inventoryItemsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/items.csv`)).blob(); }
   async inventoryMovementsCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/inventory/movements.csv`)).blob(); }
+  queueToday(id: string) { return this.req<QueueToday>("GET", `/qr/${id}/queue/today`); }
+  queueNext(id: string, counter?: string | null) { return this.req<{ ticket: QueueTicket | null }>("POST", `/qr/${id}/queue/next`, { body: { counter: counter ?? null } }); }
+  queueAction(id: string, ticketId: string, action: "call" | "recall" | "served" | "no_show" | "cancel" | "requeue", counter?: string | null) { return this.req<{ ticket: QueueTicket }>("PATCH", `/qr/${id}/queue/tickets/${ticketId}`, { body: { action, counter: counter ?? null } }); }
+  queueWalkIn(id: string, b: { name?: string; phone?: string } = {}) { return this.req<{ ticket: QueueTicket }>("POST", `/qr/${id}/queue/tickets`, { body: b }); }
+  queueHistory(id: string, q: { from?: string; to?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<QueueTicket & { day: string }>>("GET", `/qr/${id}/queue/history`, { query: q as Query }); }
+  async queueHistoryCsv(id: string, q: { from?: string; to?: string } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/queue/history.csv`, { query: q as Query })).blob(); }
+  queueSms(id: string) { return this.req<{ items: SmsLog[] }>("GET", `/qr/${id}/queue/sms`); }
   attendanceKiosk(id: string) { return this.req<{ url: string; refreshSeconds: number; dayStart: string }>("GET", `/qr/${id}/attendance/kiosk`); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();

@@ -17,6 +17,7 @@ const PollPresent = lazy(() => import("./pages/PollPresent"));
 const Payments = lazy(() => import("./pages/Payments"));
 const KitchenScreen = lazy(() => import("./features/menu"));
 const KioskScreen = lazy(() => import("./features/attendance"));
+const QueueDisplay = lazy(() => import("./features/queue"));
 const GateScreen = lazy(() => import("./features/tickets"));
 
 const Bulk = lazy(() => import("./pages/Bulk"));
@@ -78,6 +79,7 @@ createRoot(document.getElementById("root")!).render(
                   <Route path="/codes/:id/present" element={<PollPresent />} />
                   <Route path="/codes/:id/kitchen" element={<KitchenScreen />} />
                   <Route path="/codes/:id/kiosk" element={<KioskScreen />} />
+                  <Route path="/codes/:id/display" element={<QueueDisplay />} />
                   <Route path="/codes/:id/gate" element={<GateScreen />} />
                   <Route element={<AppLayout />}>
                     <Route path="/dashboard" element={<Dashboard />} />

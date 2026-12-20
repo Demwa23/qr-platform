@@ -19,6 +19,7 @@ import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, su
 import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
 import { payPage } from "./payPublic.js";
 import { menuPage } from "./menuPublic.js";
+import { queuePage } from "./queuePublic.js";
 import { inventoryPage } from "./inventoryPublic.js";
 import { ticketPage } from "./ticketPublic.js";
 import { attendancePage } from "./attendancePublic.js";
@@ -34,7 +35,7 @@ interface Look { name: string; logoUrl: string | null; primaryColor: string; acc
 
 const defaultLook = (platform: string): Look => ({ name: platform, logoUrl: null, primaryColor: "#1d4ed8", accentColor: "#0f172a", poweredBy: true, platform, reportUrl: null });
 
-function page(reply: FastifyReply, status: number, title: string, body: string, look: Look, opts: { wide?: boolean; form?: boolean; css?: string } = {}) {
+function page(reply: FastifyReply, status: number, title: string, body: string, look: Look, opts: { wide?: boolean; form?: boolean; css?: string; refresh?: number } = {}) {
   const color = /^#[0-9a-f]{6}$/i.test(look.primaryColor) ? look.primaryColor : "#1d4ed8";
   const accent = /^#[0-9a-f]{6}$/i.test(look.accentColor) ? look.accentColor : "#0f172a";
   const header = look.logoUrl || look.name !== look.platform
@@ -50,7 +51,7 @@ function page(reply: FastifyReply, status: number, title: string, body: string, 
     .header("Cache-Control", "no-store")
     .header("X-Robots-Tag", "noindex")
     .header("Referrer-Policy", "no-referrer")
-    .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
+    .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${opts.refresh ? `<meta http-equiv="refresh" content="${Math.round(opts.refresh)}">` : ""}<title>${esc(title)}</title>
 <style>:root{--c:${color};--a:${accent}}*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6fb;margin:0;color:#111827}
 .wrap{max-width:${opts.wide ? 720 : 440}px;margin:0 auto;padding:24px 16px 32px}.card{background:#fff;border-radius:18px;box-shadow:0 10px 30px rgba(0,0,0,.07);padding:24px;margin-bottom:16px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;color:var(--a);margin-bottom:16px}.logo{max-height:40px;max-width:140px;object-fit:contain}
@@ -323,6 +324,8 @@ export async function publicRoutes(app: FastifyInstance) {
         return payPage(reply, code, qr, look);
       case "menu":
         return menuPage(req, reply, code, qr, look);
+      case "queue":
+        return queuePage(req, reply, code, qr, look);
       case "inventory":
         return inventoryPage(req, reply, code, qr, look);
       case "ticket":

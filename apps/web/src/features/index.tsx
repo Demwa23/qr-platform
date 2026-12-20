@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import type { QrCode, QrType } from "@qr/shared";
 import { MenuOrdersTab } from "./menu";
+import { QueueTab } from "./queue";
 import { InventoryTab } from "./inventory";
 import { TicketsTab } from "./tickets";
 import { AttendanceTab } from "./attendance";
@@ -14,6 +15,7 @@ import { ReviewsTab } from "./reviews";
  */
 export const SOLUTIONS: Partial<Record<QrType, { tab: string; settings: string; save: string; Tab: ComponentType<{ qr: QrCode }> }>> = {
   menu: { tab: "Orders", settings: "Menu & settings", save: "Save menu", Tab: MenuOrdersTab },
+  queue: { tab: "Queue", settings: "Queue settings", save: "Save queue settings", Tab: QueueTab },
   inventory: { tab: "Items", settings: "Store & settings", save: "Save settings", Tab: InventoryTab },
   ticket: { tab: "Tickets", settings: "Event & tickets", save: "Save event", Tab: TicketsTab },
   attendance: { tab: "Attendance", settings: "Workplace & settings", save: "Save settings", Tab: AttendanceTab },

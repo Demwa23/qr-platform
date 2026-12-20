@@ -4,6 +4,7 @@ import { cardFields } from "./card.js";
 
 import { formatKes, payPayload } from "./pay.js";
 import { menuItemCount, menuPayload, newMenuId } from "./menu.js";
+import { queuePayload } from "./queue.js";
 import { inventoryPayload } from "./inventory.js";
 import { ticketPayload } from "./tickets.js";
 import { attendancePayload } from "./attendance.js";
@@ -12,7 +13,7 @@ import { loyaltyPayload } from "./loyalty.js";
 import { reviewPayload } from "./feedback.js";
 
 /** Every QR content type the platform supports. */
-export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify", "attendance", "ticket", "inventory"] as const;
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify", "attendance", "ticket", "inventory", "queue"] as const;
 export type QrType = (typeof QR_TYPES)[number];
 
 const httpUrl = z
@@ -90,7 +91,7 @@ export const documentPayload = z.object({
 });
 
 /** Types that need a hosted page, so they can only be dynamic codes. */
-export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify", "attendance", "ticket", "inventory"];
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify", "attendance", "ticket", "inventory", "queue"];
 
 export const payloadSchemas = {
   url: urlPayload,
@@ -108,6 +109,7 @@ export const payloadSchemas = {
   poll: pollPayload,
   pay: payPayload,
   menu: menuPayload,
+  queue: queuePayload,
   inventory: inventoryPayload,
   ticket: ticketPayload,
   attendance: attendancePayload,
@@ -200,6 +202,7 @@ export function encodeContent(type: QrType, raw: unknown): string {
     case "attendance":
     case "ticket":
     case "inventory":
+    case "queue":
       throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
   }
 }
@@ -227,6 +230,7 @@ export function summarizeContent(type: QrType, p: any): string {
     case "attendance": return `${p?.title ?? "Workplace"} · clock in from ${p?.workdayStart ?? "08:00"}`;
     case "ticket": return `${p?.title ?? "Event"}${p?.venue ? ` · ${p.venue}` : ""} · ${(p?.ticketTypes ?? []).length} ticket type${(p?.ticketTypes ?? []).length === 1 ? "" : "s"}`;
     case "inventory": return `${p?.title ?? "Store"} · item labels for stock and assets`;
+    case "queue": return `${p?.title ?? "Queue"} · take a number${p?.smsEnabled ? ", SMS when it’s your turn" : ""}`;
     case "menu": return `${p?.title ?? "Menu"} · ${menuItemCount(p)} dish${menuItemCount(p) === 1 ? "" : "es"}`;
   }
 }
@@ -247,6 +251,7 @@ export const QR_TYPE_LABELS: Record<QrType, string> = {
   poll: "Poll / feedback",
   pay: "Pay with M-Pesa",
   menu: "Restaurant menu & ordering",
+  queue: "Queue tickets",
   inventory: "Asset & stock tracking",
   ticket: "Event tickets",
   attendance: "Staff attendance",
@@ -279,6 +284,7 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
   attendance: { title: "", workdayStart: "08:00", graceMinutes: 15, requireKiosk: false, pinEveryTime: false, acceptingClockIns: true },
   ticket: { title: "", venue: "", startsAt: "", endsAt: "", description: "", ticketTypes: [{ id: "regular", name: "Regular", description: "", price: 0, quantity: 100, maxPerOrder: 10, onSale: true }], accountId: null, acceptingOrders: true, askEmail: false, terms: "" },
   inventory: { title: "", description: "", locations: [], publicDetails: false, contactLine: "", lowStockAlerts: true },
+  queue: { title: "", description: "", prefix: "A", counters: [], askName: true, smsEnabled: false, notifyAhead: 2, maxWaiting: 0, acceptingTickets: true },
   get menu() {
     return { title: "", description: "", sections: [{ id: newMenuId(), name: "Mains", items: [{ id: newMenuId(), name: "", description: "", price: 0, available: true }] }], ordering: "table", tables: [], payment: "none", accountId: null, acceptingOrders: true, footnote: "", thankYouMessage: "" };
   },

@@ -88,6 +88,10 @@ export interface PlanLimits {
   ticketsPerMonth: number;
   /** Tracked items (stock lines and assets) per workspace. */
   inventoryItems: number;
+  /** Queue tickets taken per month. */
+  queueTicketsPerMonth: number;
+  /** SMS messages the platform sends for the workspace per month (queue notifications). */
+  smsPerMonth: number;
 }
 
 /** Safe defaults for any key missing from a stored plan (keeps older plan rows valid). */
@@ -100,6 +104,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   maxPaymentAccounts: 1, paymentRequestsPerMonth: 50, paymentsExport: false,
   solutionsExport: false,
   menuItems: 30, menuOrdersPerMonth: 100,
+  queueTicketsPerMonth: 200, smsPerMonth: 0,
   inventoryItems: 50,
   ticketsPerMonth: 100,
   attendanceStaff: 5,
@@ -120,6 +125,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   maxPaymentAccounts: "M-Pesa payment accounts", paymentRequestsPerMonth: "Customer payments per month", paymentsExport: "Payments CSV export",
   solutionsExport: "Business tools CSV export",
   menuItems: "Dishes per menu", menuOrdersPerMonth: "Menu orders per month",
+  queueTicketsPerMonth: "Queue tickets per month", smsPerMonth: "SMS per month",
   inventoryItems: "Tracked stock items and assets",
   ticketsPerMonth: "Event tickets per month",
   attendanceStaff: "Staff on attendance",
@@ -318,6 +324,8 @@ export interface Usage {
   paymentRequestsThisMonth?: number;
   paymentAccounts?: number;
   menuOrdersThisMonth?: number;
+  queueTicketsThisMonth?: number;
+  smsThisMonth?: number;
   inventoryItems?: number;
   ticketsThisMonth?: number;
   attendanceStaff?: number;

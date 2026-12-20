@@ -60,6 +60,12 @@ const schema = z.object({
    * JWT_SECRET; set it explicitly in production so rotating JWT_SECRET doesn't make saved credentials unreadable.
    */
   PAYMENT_CREDENTIALS_KEY: z.string().optional(),
+  /** SMS for queue tickets. "none" (default) keeps SMS off; queue pages still update live. */
+  SMS_PROVIDER: z.enum(["none", "africastalking"]).default("none"),
+  AT_USERNAME: z.string().optional(),
+  AT_API_KEY: z.string().optional(),
+  /** Approved alphanumeric sender ID or shortcode; leave empty to use Africa's Talking's shared one. */
+  AT_SENDER_ID: z.string().optional(),
 
   RATE_LIMIT_MAX: z.coerce.number().default(300),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().default(20),

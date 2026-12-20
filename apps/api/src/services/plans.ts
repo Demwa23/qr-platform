@@ -89,7 +89,9 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
        (SELECT count(*) FROM verify_serials WHERE org_id=$1) AS verify_serials,
        (SELECT count(*) FROM attendance_staff WHERE org_id=$1 AND active) AS attendance_staff,
        (SELECT count(*) FROM tickets WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS tickets_month,
-       (SELECT count(*) FROM inventory_items WHERE org_id=$1 AND active) AS inventory_items`,
+       (SELECT count(*) FROM inventory_items WHERE org_id=$1 AND active) AS inventory_items,
+       (SELECT count(*) FROM queue_tickets WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS queue_tickets,
+       (SELECT count(*) FROM sms_messages WHERE org_id=$1 AND status IN ('pending','sent') AND created_at >= date_trunc('month', now())) AS sms_sent`,
     [orgId],
   );
   return {
@@ -98,6 +100,8 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
     pollResponsesThisMonth: r.poll_responses,
     paymentRequestsThisMonth: r.payment_requests, paymentAccounts: r.payment_accounts,
     menuOrdersThisMonth: r.menu_orders,
+    queueTicketsThisMonth: r.queue_tickets,
+    smsThisMonth: r.sms_sent,
     inventoryItems: r.inventory_items,
     ticketsThisMonth: r.tickets_month,
     attendanceStaff: r.attendance_staff,

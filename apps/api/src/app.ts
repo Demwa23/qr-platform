@@ -27,6 +27,8 @@ import { payPublicRoutes } from "./routes/payPublic.js";
 import { shopPaymentRoutes } from "./routes/shopPayments.js";
 import { menuPublicRoutes } from "./routes/menuPublic.js";
 import { menuRoutes } from "./routes/menus.js";
+import { queuePublicRoutes } from "./routes/queuePublic.js";
+import { queueRoutes } from "./routes/queue.js";
 import { inventoryPublicRoutes } from "./routes/inventoryPublic.js";
 import { inventoryRoutes } from "./routes/inventory.js";
 import { ticketPublicRoutes } from "./routes/ticketPublic.js";
@@ -90,6 +92,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   await app.register(publicRoutes);
   await app.register(payPublicRoutes);
   await app.register(menuPublicRoutes);
+  await app.register(queuePublicRoutes);
   await app.register(inventoryPublicRoutes);
   await app.register(ticketPublicRoutes);
   await app.register(attendancePublicRoutes);
@@ -111,6 +114,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(pollRoutes);
       await api.register(shopPaymentRoutes);
       await api.register(menuRoutes);
+      await api.register(queueRoutes);
       await api.register(inventoryRoutes);
       await api.register(ticketRoutes);
       await api.register(attendanceRoutes);

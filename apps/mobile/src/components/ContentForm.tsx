@@ -9,6 +9,7 @@ import { Button, Chip, Field, Input, s } from "./ui";
 import { PollFields } from "./Poll";
 import { PayFields } from "./Payments";
 import { MenuFields } from "./solutions/menu";
+import { QueueFields } from "./solutions/queue";
 import { InventoryFields } from "./solutions/inventory";
 import { TicketFields } from "./solutions/tickets";
 import { AttendanceFields } from "./solutions/attendance";
@@ -108,6 +109,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
       return <PayFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "menu":
       return <MenuFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "queue":
+      return <QueueFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "inventory":
       return <InventoryFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "ticket":

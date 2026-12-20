@@ -98,6 +98,24 @@ Pay codes don't use the `MPESA_*` variables above. Each shop connects **its own*
 
 What each shop needs from Safaricom: a Daraja app with Lipa na M-Pesa Online enabled for its shortcode, the consumer key and secret, and the passkey. For a Till (Buy Goods), the passkey belongs to the store/head-office number, which is entered separately from the till number customers pay into.
 
+## Queue SMS (Africa's Talking)
+
+Queue tickets work without SMS: the customer's page updates by itself and shows "It's your turn". To also text
+customers ("almost your turn", "go to Counter 2"), connect one platform-wide Africa's Talking account:
+
+| Variable | Value |
+|---|---|
+| `SMS_PROVIDER` | `africastalking` to turn SMS on (default `none`). |
+| `AT_USERNAME` | Your Africa's Talking app username. `sandbox` sends to the Africa's Talking sandbox (simulator) instead of real phones. |
+| `AT_API_KEY` | The API key from the Africa's Talking dashboard (Settings → API Key). Secret. |
+| `AT_SENDER_ID` | Optional approved sender ID (alphanumeric, e.g. `QRNEXUS`) or shortcode. Empty uses Africa's Talking's default sender. |
+
+The platform pays Africa's Talking for every SMS, so SMS is metered per workspace by the `smsPerMonth` plan limit
+(Free 0, Starter 500, Business 5,000, Enterprise unlimited) and every message is logged with its delivery status and
+cost on the queue code's page. Messages that can't be sent (SMS off, limit reached, provider error) are logged as
+skipped or failed and never block the queue.
+
+
 The callback URL is `${API_PUBLIC_URL}/api/v1/webhooks/shop-mpesa/<random token per account>`. Each callback is confirmed with STK Query using the shop's own keys and its amount is checked. The worker settles prompts whose callback is late within about two minutes, and marks prompts nobody answered as cancelled after 30 minutes.
 
 ## File storage (bulk ZIP exports, logos, product images and PDF documents)

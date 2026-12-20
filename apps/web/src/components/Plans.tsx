@@ -63,6 +63,8 @@ const ROWS: Row[] = [
   { group: "Business tools", label: "Staff on attendance", get: (l) => limitText(l.attendanceStaff) },
   { group: "Business tools", label: "Event tickets per month", get: (l) => limitText(l.ticketsPerMonth) },
   { group: "Business tools", label: "Tracked stock items and assets", get: (l) => limitText(l.inventoryItems) },
+  { group: "Business tools", label: "Queue tickets per month", get: (l) => limitText(l.queueTicketsPerMonth) },
+  { group: "Business tools", label: "SMS alerts per month", get: (l) => (l.smsPerMonth === 0 ? "—" : limitText(l.smsPerMonth)) },
   { group: "Business tools", label: "CSV export (orders, reviews, attendance and more)", get: (l) => yes(l.solutionsExport) },
   { group: "Agency", label: "Client accounts", get: (l) => (l.maxClients === 0 ? yes(false) : limitText(l.maxClients)) },
   { group: "Agency", label: "White-label client branding", get: (l) => yes(l.whiteLabel) },

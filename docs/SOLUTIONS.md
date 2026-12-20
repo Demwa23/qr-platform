@@ -250,3 +250,45 @@ records who (user or "staff PIN") and when. When stock falls to its reorder leve
 | Starter | 1,000 |
 | Business | 10,000 |
 | Enterprise | Unlimited |
+
+## Queue tickets with SMS (type `queue`)
+
+Payload: `{ title, description, prefix, counters: string[], askName, smsEnabled, notifyAhead, maxWaiting, acceptingTickets }`
+(`packages/shared/src/queue.ts`).
+
+Customers scan the code at the door and press **Get my number** (name if `askName`; phone number only when SMS is on
+for the queue, the platform and the plan). Numbers look like `A-001` and restart every day (East Africa Time). The
+customer's page refreshes itself every 15 seconds and shows people ahead, an estimated wait (from today's call rate),
+who is being served and, once called, **"It's your turn! Please go to Counter 2"**. A phone keeps one live number per
+day (device cookie); the network is capped at 8 numbers per 10 minutes; `maxWaiting` stops new numbers when the line is
+long. Customers can leave the queue from their page.
+
+Staff use the code page (web or app): pick their counter, press **Call next** (the previous person at that counter is
+marked served), call again, mark done or "didn't come", call someone out of order, remove or put back a number, and give
+walk-ins a number. A full-screen **Now serving** board for a TV is at `/codes/:id/display`.
+
+**SMS** (Africa's Talking, set up in `docs/ENVIRONMENT.md`): with `smsEnabled`, customers who leave a phone number get
+three texts at most: their number with a tracking link (`/r/:code/q/:ticketId?k=…`, works in any browser), "almost your
+turn" when `notifyAhead` people are left ahead (sent once), and "it's your turn, go to counter X" (again on a recall).
+Texts are sent after the database change commits, are logged per workspace (Text messages card), and count towards
+`smsPerMonth`. A text that can't go out (SMS not configured, not in the plan, monthly limit, bad number) is logged as
+skipped and the queue carries on without it.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | /r/:code | Take-a-number page, or this phone's live ticket. |
+| POST | /r/:code/take, /r/:code/leave-queue | Join (name, optional phone); leave while waiting. |
+| GET | /r/:code/q/:ticketId?k= | Tracking link from the SMS. |
+| GET | /api/v1/qr/:id/queue/today | Waiting and called lists, counts, average wait, SMS status. |
+| POST | /api/v1/qr/:id/queue/next | `{counter}`: call the next number. |
+| PATCH | /api/v1/qr/:id/queue/tickets/:ticketId | `{action: call/recall/served/no_show/cancel/requeue, counter}`. |
+| POST | /api/v1/qr/:id/queue/tickets | Walk-in `{name?, phone?}`. |
+| GET | /api/v1/qr/:id/queue/history, history.csv | `from`, `to` (CSV needs `solutionsExport`). |
+| GET | /api/v1/qr/:id/queue/sms | Last 50 texts for this queue. |
+
+| Plan | Queue tickets per month | SMS per month |
+|---|---|---|
+| Free | 200 | — |
+| Starter | 3,000 | 500 |
+| Business | 30,000 | 5,000 |
+| Enterprise | Unlimited | Unlimited |
