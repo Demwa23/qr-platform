@@ -13,6 +13,7 @@ import { getSetting, type BrandSettings } from "../services/settings.js";
 import { storage } from "../services/storage.js";
 import { notify } from "../services/notifications.js";
 import { audit } from "../services/audit.js";
+import { payPage } from "./payPublic.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** Only http(s) links are ever rendered as hrefs. */
@@ -22,7 +23,7 @@ interface Look { name: string; logoUrl: string | null; primaryColor: string; acc
 
 const defaultLook = (platform: string): Look => ({ name: platform, logoUrl: null, primaryColor: "#1d4ed8", accentColor: "#0f172a", poweredBy: true, platform, reportUrl: null });
 
-function page(reply: FastifyReply, status: number, title: string, body: string, look: Look, opts: { wide?: boolean } = {}) {
+function page(reply: FastifyReply, status: number, title: string, body: string, look: Look, opts: { wide?: boolean; form?: boolean; css?: string } = {}) {
   const color = /^#[0-9a-f]{6}$/i.test(look.primaryColor) ? look.primaryColor : "#1d4ed8";
   const accent = /^#[0-9a-f]{6}$/i.test(look.accentColor) ? look.accentColor : "#0f172a";
   const header = look.logoUrl || look.name !== look.platform
@@ -34,7 +35,7 @@ function page(reply: FastifyReply, status: number, title: string, body: string, 
   return reply
     .code(status)
     .type("text/html; charset=utf-8")
-    .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    .header("Content-Security-Policy", `default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action ${opts.form ? "'self'" : "'none'"}; frame-ancestors 'none'`)
     .header("Cache-Control", "no-store")
     .header("X-Robots-Tag", "noindex")
     .header("Referrer-Policy", "no-referrer")
@@ -49,7 +50,7 @@ a.btn.alt{background:#fff;color:var(--c);border:1.5px solid var(--c)}.price{font
 .gallery{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;margin:-4px -4px 16px}.gallery img{scroll-snap-align:start;width:100%;max-height:340px;object-fit:contain;border-radius:12px;background:#f8fafc;flex:0 0 100%}
 table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px solid #eef0f4;vertical-align:top}td:first-child{color:#6b7280;width:40%}
 .meta{color:#6b7280;font-size:.85rem}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{background:#eef2ff;color:var(--c);border-radius:99px;padding:3px 10px;font-size:.8rem}
-footer{text-align:center;color:#6b7280;font-size:.8rem;margin-top:8px}footer a{color:inherit}</style></head>
+footer{text-align:center;color:#6b7280;font-size:.8rem;margin-top:8px}footer a{color:inherit}${opts.css ?? ""}</style></head>
 <body><main class="wrap">${header}${body}<footer>${footer}</footer></main></body></html>`);
 }
 
@@ -234,6 +235,8 @@ export async function publicRoutes(app: FastifyInstance) {
       }
       case "product":
         return productPage(reply, code, qr.product_id ?? p.productId, look);
+      case "pay":
+        return payPage(reply, code, qr, look);
       default:
         return landing(reply, code, qr.type, p, look);
     }
@@ -323,3 +326,6 @@ export async function publicRoutes(app: FastifyInstance) {
     return { brand, announcement, signup };
   });
 }
+
+/** Shared with the Pay code pages (routes/payPublic.ts). */
+export { page, message, lookFor, loadForScan, unavailable, defaultLook, CODE_RE, type Look };

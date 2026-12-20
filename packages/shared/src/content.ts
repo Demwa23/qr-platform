@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { formatKes, payPayload } from "./pay.js";
 
 /** Every QR content type the platform supports. */
-export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document"] as const;
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "pay"] as const;
 export type QrType = (typeof QR_TYPES)[number];
 
 const httpUrl = z
@@ -78,7 +79,7 @@ export const documentPayload = z.object({
 });
 
 /** Types that need a hosted page, so they can only be dynamic codes. */
-export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document"];
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "pay"];
 
 export const payloadSchemas = {
   url: urlPayload,
@@ -93,6 +94,7 @@ export const payloadSchemas = {
   product: productPayload,
   social: socialPayload,
   document: documentPayload,
+  pay: payPayload,
 } as const;
 
 export type PayloadFor<T extends QrType> = z.infer<(typeof payloadSchemas)[T]>;
@@ -170,6 +172,7 @@ export function encodeContent(type: QrType, raw: unknown): string {
     case "product":
     case "social":
     case "document":
+    case "pay":
       throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
   }
 }
@@ -189,6 +192,7 @@ export function summarizeContent(type: QrType, p: any): string {
     case "product": return "Product page";
     case "social": return p?.title ?? "Social links";
     case "document": return p?.title ?? "Document";
+    case "pay": return `${p?.title ?? "Payment"} · ${p?.amountMode === "fixed" ? formatKes(p?.amount) : "any amount"}`;
   }
 }
 
@@ -205,6 +209,7 @@ export const QR_TYPE_LABELS: Record<QrType, string> = {
   product: "Product page",
   social: "Social media links",
   document: "PDF / document",
+  pay: "Pay with M-Pesa",
 };
 
 /** Empty form values for each content type, shared by the web and mobile editors. */
@@ -221,6 +226,7 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
   product: { productId: "" },
   social: { title: "", description: "", links: [{ network: "instagram", label: "", url: "https://" }] },
   document: { fileId: "", title: "", description: "" },
+  pay: { accountId: "", title: "", description: "", amountMode: "open", amount: null, minAmount: 1, maxAmount: 250000, askReference: false, referenceLabel: "Order number", referenceRequired: false, acceptingPayments: true, thankYouMessage: "" },
 };
 
 /** Validate with the same schema the API uses; returns field → first message ("_" for object-level errors). */

@@ -6,6 +6,7 @@ import { badRequest, conflict, notFound, planLimit, forbidden } from "../errors.
 import { randomShortCode } from "../security.js";
 import { audit } from "./audit.js";
 import { assertCanCreateQr, assertFeature, getOrgPlan } from "./plans.js";
+import { assertPayAccount } from "./shopPayments.js";
 
 export const shortUrl = (code: string) => `${config.SHORT_URL_BASE.replace(/\/$/, "")}/${code}`;
 
@@ -172,6 +173,7 @@ export async function createQr(
   await assertFolder(db, orgId, input.folderId);
   await assertRefs(db, orgId, input);
   const productId = await assertContentRefs(db, orgId, input.type, payload);
+  if (input.type === "pay") await assertPayAccount(db, orgId, payload);
   if (!opts.skipLimitCheck) await assertCanCreateQr(db, orgId, input.kind);
   // Static codes must fit in a QR image; check now rather than at download time.
   if (input.kind === "static") {
@@ -215,7 +217,11 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
   if (input.name !== undefined) set("name", input.name);
   if (input.payload !== undefined) {
     newPayload = validatePayload(cur.type, input.payload);
-    if (cur.kind === "dynamic" && JSON.stringify(newPayload) !== JSON.stringify(cur.payload)) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
+    if (cur.type === "pay") {
+      // A Pay code's amount and wording are shop settings every plan can change; the receiving account is its destination.
+      await assertPayAccount(db, orgId, newPayload);
+      if (newPayload.accountId !== cur.payload?.accountId) await assertFeature(db, orgId, "editableDestinations", "Moving a Pay code to another M-Pesa account");
+    } else if (cur.kind === "dynamic" && JSON.stringify(newPayload) !== JSON.stringify(cur.payload)) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
     await assertDestinationAllowed(db, cur.type, newPayload);
     const pid = await assertContentRefs(db, orgId, cur.type, newPayload);
     if (pid) set("product_id", pid);

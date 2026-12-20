@@ -79,12 +79,15 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
        (SELECT count(*) FROM products WHERE org_id=$1 AND status <> 'archived') AS products,
        (SELECT count(*) FROM branches WHERE org_id=$1) AS branches,
        (SELECT count(*) FROM clients WHERE org_id=$1) AS clients,
-       (SELECT coalesce(sum(requests),0) FROM api_usage WHERE org_id=$1 AND day >= date_trunc('month', now())::date) AS api_requests`,
+       (SELECT coalesce(sum(requests),0) FROM api_usage WHERE org_id=$1 AND day >= date_trunc('month', now())::date) AS api_requests,
+       (SELECT count(*) FROM shop_payments WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS payment_requests,
+       (SELECT count(*) FROM payment_accounts WHERE org_id=$1) AS payment_accounts`,
     [orgId],
   );
   return {
     dynamicQr: r.dynamic_qr, staticQr: r.static_qr, scansThisMonth: r.scans, members: r.members,
     products: r.products, branches: r.branches, clients: r.clients, apiRequestsThisMonth: r.api_requests,
+    paymentRequestsThisMonth: r.payment_requests, paymentAccounts: r.payment_accounts,
   };
 }
 

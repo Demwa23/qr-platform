@@ -22,6 +22,8 @@ export const PERMISSIONS = {
   "clients:manage": ["owner", "admin"],
   "reports:read": ["owner", "admin", "editor", "viewer"],
   "audit:read": ["owner", "admin"],
+  "payments:read": ["owner", "admin", "editor"],
+  "payments:manage": ["owner", "admin"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;
 
@@ -60,6 +62,11 @@ export interface PlanLimits {
   apiRequestsPerMonth: number;
   prioritySupport: boolean;
   reports: boolean;
+  /** M-Pesa Till/Paybill accounts a workspace can connect for Pay codes. */
+  maxPaymentAccounts: number;
+  /** Customer payment requests (STK pushes) per calendar month. */
+  paymentRequestsPerMonth: number;
+  paymentsExport: boolean;
 }
 
 /** Safe defaults for any key missing from a stored plan (keeps older plan rows valid). */
@@ -68,6 +75,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   customLogo: false, editableDestinations: false, exportFormats: ["png"], advancedAnalytics: false, campaigns: false, folders: false,
   maxProducts: 1, maxBranches: 0, maxClients: 0, whiteLabel: false, removeBranding: false, customBranding: false, excelImport: false,
   apiRequestsPerMonth: 0, prioritySupport: false, reports: false,
+  maxPaymentAccounts: 1, paymentRequestsPerMonth: 50, paymentsExport: false,
 };
 
 /** Labels for the plan editor and comparison table. */
@@ -78,6 +86,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   folders: "Folders", maxProducts: "Product pages", maxBranches: "Branches", maxClients: "Agency client accounts", whiteLabel: "White-label",
   removeBranding: "Remove QR Nexus branding", customBranding: "Custom branding on hosted pages", excelImport: "Excel and CSV import",
   apiRequestsPerMonth: "API requests per month", prioritySupport: "Priority support", reports: "Downloadable reports",
+  maxPaymentAccounts: "M-Pesa payment accounts", paymentRequestsPerMonth: "Customer payments per month", paymentsExport: "Payments CSV export",
 };
 
 export interface Plan {
@@ -264,6 +273,8 @@ export interface Usage {
   branches?: number;
   clients?: number;
   apiRequestsThisMonth?: number;
+  paymentRequestsThisMonth?: number;
+  paymentAccounts?: number;
 }
 
 export interface Branch { id: string; name: string; code: string | null; address: string | null; city: string | null; country: string | null; phone: string | null; email: string | null; isActive: boolean; qrCount?: number; createdAt: string }
@@ -296,7 +307,7 @@ export interface SupportTicket {
   createdAt: string; updatedAt: string; messages?: { id: number; isStaff: boolean; body: string; authorName: string | null; createdAt: string }[];
 }
 
-export const API_SCOPES = ["qr:read", "qr:write", "analytics:read", "products:read", "products:write", "campaigns:read", "campaigns:write", "bulk:write"] as const;
+export const API_SCOPES = ["qr:read", "qr:write", "analytics:read", "products:read", "products:write", "campaigns:read", "campaigns:write", "bulk:write", "payments:read"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 
 export interface ApiError {
