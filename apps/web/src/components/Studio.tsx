@@ -4,6 +4,8 @@ import { normalizeStyle, renderQrSvg, STYLE_PRESETS, styleWarnings, type QrStyle
 import { api, useSession } from "../lib/session";
 import { Button, Field, Input, QrPreview, Select, useToast } from "./ui";
 import { errorMessage, saveBlob, slug } from "../lib/util";
+import { Link } from "react-router-dom";
+import { useOrg } from "./OrgRefs";
 
 type S = QrStyle;
 
@@ -64,6 +66,8 @@ export function Studio({ content, value, onChange, name = "qr-code", exportable 
   const toast = useToast();
   const sess = useSession();
   const qc = useQueryClient();
+  const org = useOrg();
+  const logoLocked = org.data ? !org.data.plan.limits.customLogo : false;
   const style: S = useMemo(() => { try { return normalizeStyle(value); } catch { return normalizeStyle({}); } }, [value]);
   const set = (patch: Partial<S>) => onChange({ ...style, ...patch });
   const warnings = styleWarnings(style);
@@ -135,12 +139,12 @@ export function Studio({ content, value, onChange, name = "qr-code", exportable 
           {style.eyeColor && <Color label="Corner colour" value={style.eyeColor} onChange={(v) => set({ eyeColor: v })} />}
         </Section>
         <Section title="Logo">
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Upload logo" className="text-sm" onChange={async (e) => {
+          {logoLocked && !style.logo ? <p className="text-sm text-slate-600">Your current plan doesn't include logos in QR codes. <Link to="/billing" className="text-blue-600 hover:underline">Upgrade to Starter or above</Link> to add one.</p> : <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label="Upload logo" className="text-sm" onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = "";
             if (!f) return;
             try { set({ logo: { dataUrl: await fileToLogo(f), sizeRatio: style.logo?.sizeRatio ?? 0.22, excavate: style.logo?.excavate ?? true } }); } catch (err) { toast(errorMessage(err), "error"); }
-          }} />
+          }} />}
           {style.logo && (
             <>
               <Field label={`Logo size: ${Math.round(style.logo.sizeRatio * 100)}%`}><input type="range" min={10} max={30} value={Math.round(style.logo.sizeRatio * 100)} onChange={(e) => set({ logo: { ...style.logo!, sizeRatio: Number(e.target.value) / 100 } })} className="w-full" /></Field>
@@ -148,7 +152,7 @@ export function Studio({ content, value, onChange, name = "qr-code", exportable 
               <Button type="button" variant="secondary" onClick={() => set({ logo: null })}>Remove logo</Button>
             </>
           )}
-          <p className="text-xs text-slate-500">Logos are available on Pro and Business plans. Error correction is raised automatically so the code still scans.</p>
+          <p className="text-xs text-slate-500">Logos are included from the Starter plan up. Error correction is raised automatically so the code still scans.</p>
         </Section>
         <Section title="Frame & caption">
           <Choice label="Frame" value={style.frame.style} options={[["none", "None"], ["banner", "Banner"], ["box", "Outline"], ["bubble", "Top label"]]} onChange={(v) => set({ frame: { ...style.frame, style: v } })} />

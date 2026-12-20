@@ -84,18 +84,29 @@ export function ProductEditor() {
   const toast = useToast();
   const navigate = useNavigate();
   const refs = useOrgRefs();
+  const org = useOrg();
   const prod = useQuery({ queryKey: ["product", id], queryFn: () => api.product(id!), enabled: !isNew });
   const [f, setF] = useState<Form>(EMPTY);
   const [del, setDel] = useState(false);
   const [planErr, setPlanErr] = useState<string | null>(null);
+  const [pending, setPending] = useState<File[]>([]);
   useEffect(() => { if (prod.data) setF(toForm(prod.data)); }, [prod.data]);
   const canEdit = s.can("qr:write");
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((cur) => ({ ...cur, [k]: v }));
   const txt = (k: "productCode" | "sku" | "barcode" | "brand" | "category" | "manufacturer" | "websiteUrl" | "purchaseUrl" | "warranty") => ({ value: f[k] ?? "", onChange: (e: { target: { value: string } }) => set(k, e.target.value), disabled: !canEdit });
 
   const save = useMutation({
-    mutationFn: () => (isNew ? api.createProduct(clean(f)) : api.updateProduct(id!, clean(f))),
-    onSuccess: (p) => { toast(isNew ? "Product created. Add photos and a QR code next." : "Product saved"); qc.invalidateQueries({ queryKey: ["products"] }); qc.setQueryData(["product", p.id], p); if (isNew) navigate(`/products/${p.id}`, { replace: true }); },
+    mutationFn: async () => {
+      if (!isNew) return api.updateProduct(id!, clean(f));
+      const created = await api.createProduct(clean(f));
+      if (!pending.length) return created;
+      // Upload the photos/logo picked before the product existed, in the order chosen (first = cover).
+      try { for (const file of pending) await api.addProductMedia(created.id, file, file.name, "image"); }
+      catch (e) { toast(`Product created, but a photo failed to upload: ${errorMessage(e)}`, "error"); }
+      setPending([]);
+      return api.product(created.id);
+    },
+    onSuccess: (p) => { toast(isNew ? (p.images.length ? "Product created. Create its QR code next." : "Product created. Add photos and a QR code next.") : "Product saved"); qc.invalidateQueries({ queryKey: ["products"] }); qc.setQueryData(["product", p.id], p); if (isNew) navigate(`/products/${p.id}`, { replace: true }); },
     onError: (e) => (isPlanLimit(e) ? setPlanErr(errorMessage(e)) : toast(errorMessage(e), "error")),
   });
   const remove = useMutation({ mutationFn: () => api.deleteProduct(id!), onSuccess: () => { toast("Product deleted"); qc.invalidateQueries({ queryKey: ["products"] }); navigate("/products"); }, onError: (e) => toast(errorMessage(e), "error") });
@@ -149,6 +160,7 @@ export function ProductEditor() {
               ))}
             </div>
           </Card>
+          {isNew && canEdit && <PendingPhotos files={pending} onChange={setPending} />}
           {!isNew && p && <MediaCard product={p} kind="image" canEdit={canEdit} onChange={() => prod.refetch()} />}
           {!isNew && p && <MediaCard product={p} kind="document" canEdit={canEdit} onChange={() => prod.refetch()} />}
         </div>
@@ -157,7 +169,12 @@ export function ProductEditor() {
             <div className="space-y-4">
               <Field label="Status" hint="Draft and archived pages are hidden from the public."><Select value={f.status} disabled={!canEdit} onChange={(e) => set("status", e.target.value as Form["status"])}><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></Select></Field>
               <Field label="Page colour"><Input type="color" value={f.theme.primaryColor ?? "#1d4ed8"} disabled={!canEdit} onChange={(e) => set("theme", { ...f.theme, primaryColor: e.target.value })} className="h-10 w-20 p-1" /></Field>
-              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.theme.showLogo !== false} disabled={!canEdit} onChange={(e) => set("theme", { ...f.theme, showLogo: e.target.checked })} /> Show our logo on the page</label>
+              <div>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.theme.showLogo !== false} disabled={!canEdit} onChange={(e) => set("theme", { ...f.theme, showLogo: e.target.checked })} /> Show our company logo on the page</label>
+                <p className="mt-1 text-xs text-slate-500">{org.data?.plan.limits.customBranding
+                  ? <>Your company logo is set in <Link to="/settings" className="text-blue-600 hover:underline">Settings → Landing page branding</Link>. For a product logo, add it under Photos & logo.</>
+                  : <>A company logo on product pages needs the Business plan (<Link to="/billing" className="text-blue-600 hover:underline">upgrade</Link>). You can still add a product logo under Photos & logo on any plan.</>}</p>
+              </div>
               {refs.campaignsEnabled && refs.campaigns.length > 0 && <Field label="Campaign"><Select value={f.campaignId ?? ""} disabled={!canEdit} onChange={(e) => set("campaignId", e.target.value || null)}><option value="">None</option>{refs.campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
               {refs.branches.length > 0 && <Field label="Branch"><Select value={f.branchId ?? ""} disabled={!canEdit} onChange={(e) => set("branchId", e.target.value || null)}>{!s.scope?.branchIds && <option value="">Whole organisation</option>}{refs.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></Field>}
               {refs.clients.length > 0 && <Field label="Client"><Select value={f.clientId ?? ""} disabled={!canEdit} onChange={(e) => set("clientId", e.target.value || null)}>{!s.scope?.clientIds && <option value="">None</option>}{refs.clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>}
@@ -207,12 +224,12 @@ function MediaCard({ product, kind, canEdit, onChange }: { product: Product; kin
     try { await api.orderProductMedia(product.id, ids); onChange(); } catch (e) { toast(errorMessage(e), "error"); }
   };
   return (
-    <Card title={kind === "image" ? "Photos" : "Manuals & documents"} actions={canEdit && (
+    <Card title={kind === "image" ? "Photos & logo" : "Manuals & documents"} actions={canEdit && (
       <>
         <input ref={input} type="file" hidden multiple accept={kind === "image" ? "image/png,image/jpeg,image/webp" : "application/pdf"} onChange={(e) => upload(e.target.files)} />
-        <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>{kind === "image" ? "Upload photos" : "Upload PDF"}</Button>
+        <Button variant="secondary" loading={busy} onClick={() => input.current?.click()}>{kind === "image" ? "Upload photos or logo" : "Upload PDF"}</Button>
       </>)}>
-      {!items.length ? <p className="text-sm text-slate-500">{kind === "image" ? "PNG, JPEG or WebP up to 5 MB each. The first photo is the cover." : "PDF manuals, data sheets or certificates up to 15 MB each."}</p> : kind === "image" ? (
+      {!items.length ? <p className="text-sm text-slate-500">{kind === "image" ? "Add product photos or the product's logo. PNG, JPEG or WebP up to 5 MB each. The first image is the cover shown at the top of the page." : "PDF manuals, data sheets or certificates up to 15 MB each."}</p> : kind === "image" ? (
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">{items.map((m, i) => (
           <div key={m.id} className="group relative overflow-hidden rounded-lg border">
             <AuthImage fileId={m.fileId} alt={m.label ?? m.filename} className="aspect-square w-full object-cover" />
@@ -230,6 +247,40 @@ function MediaCard({ product, kind, canEdit, onChange }: { product: Product; kin
             <span className="flex items-center gap-3 text-xs text-slate-500">{(m.sizeBytes / 1024 / 1024).toFixed(1)} MB{canEdit && <button className="text-red-600" onClick={() => remove(m)}>Remove</button>}</span>
           </li>))}
         </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Photo/logo picker for a product that hasn't been created yet: files are uploaded right after "Create product". */
+function PendingPhotos({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => { const u = files.map((f) => URL.createObjectURL(f)); setUrls(u); return () => u.forEach((x) => URL.revokeObjectURL(x)); }, [files]);
+  const add = (list: FileList | null) => {
+    if (!list?.length) return;
+    const ok: File[] = [];
+    for (const file of Array.from(list)) {
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) toast(`${file.name}: use a PNG, JPEG or WebP image`, "error");
+      else if (file.size > 5 * 1024 * 1024) toast(`${file.name}: images must be under 5 MB`, "error");
+      else ok.push(file);
+    }
+    onChange([...files, ...ok].slice(0, 10));
+    if (input.current) input.current.value = "";
+  };
+  return (
+    <Card title="Photos & logo" actions={<>
+      <input ref={input} type="file" hidden multiple accept="image/png,image/jpeg,image/webp" aria-label="Choose product photos or logo" onChange={(e) => add(e.target.files)} />
+      <Button variant="secondary" onClick={() => input.current?.click()}>Upload photos or logo</Button>
+    </>}>
+      {!files.length ? <p className="text-sm text-slate-500">Add product photos or the product's logo. PNG, JPEG or WebP up to 5 MB each. The first image is the cover. They upload when you create the product.</p> : (
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">{files.map((file, i) => (
+          <div key={`${file.name}-${i}`} className="relative overflow-hidden rounded-lg border">
+            {urls[i] && <img src={urls[i]} alt={file.name} className="aspect-square w-full object-cover" />}
+            <div className="absolute inset-x-0 bottom-0 flex justify-center bg-white/90 p-1 text-xs"><button type="button" onClick={() => onChange(files.filter((_, j) => j !== i))} className="text-red-600">Remove</button></div>
+          </div>))}
+        </div>
       )}
     </Card>
   );
