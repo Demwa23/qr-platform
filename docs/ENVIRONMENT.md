@@ -88,6 +88,18 @@ Plans, prices, VAT, promotions and grace days are configured in the admin screen
 
 If neither Stripe nor M-Pesa is configured, the billing page says payments are not set up. Admins can still grant plans manually.
 
+## Pay codes: shops take M-Pesa payments by QR
+
+Pay codes don't use the `MPESA_*` variables above. Each shop connects **its own** Daraja app in Payments → M-Pesa accounts, so money goes straight to the shop's Till or Paybill and never through the platform.
+
+| Variable | Value |
+|---|---|
+| `PAYMENT_CREDENTIALS_KEY` | Encrypts each shop's Daraja consumer key, secret and passkey (AES-256-GCM). 64 hex characters, or any random string of 32+ characters. The Render blueprint generates one. If unset, a key derived from `JWT_SECRET` is used. **Never change it after shops have saved keys**: they would have to enter their keys again. |
+
+What each shop needs from Safaricom: a Daraja app with Lipa na M-Pesa Online enabled for its shortcode, the consumer key and secret, and the passkey. For a Till (Buy Goods), the passkey belongs to the store/head-office number, which is entered separately from the till number customers pay into.
+
+The callback URL is `${API_PUBLIC_URL}/api/v1/webhooks/shop-mpesa/<random token per account>`. Each callback is confirmed with STK Query using the shop's own keys and its amount is checked. The worker settles prompts whose callback is late within about two minutes, and marks prompts nobody answered as cancelled after 30 minutes.
+
 ## File storage (bulk ZIP exports, logos, product images and PDF documents)
 
 | Variable | Notes |

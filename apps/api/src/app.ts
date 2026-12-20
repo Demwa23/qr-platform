@@ -23,6 +23,8 @@ import { structureRoutes } from "./routes/structure.js";
 import { engagementRoutes } from "./routes/engagement.js";
 import { adminCommercialRoutes } from "./routes/adminCommercial.js";
 import { pollRoutes } from "./routes/polls.js";
+import { payPublicRoutes } from "./routes/payPublic.js";
+import { shopPaymentRoutes } from "./routes/shopPayments.js";
 
 export async function buildApp(opts: { logger?: boolean } = {}): Promise<FastifyInstance> {
   const app = Fastify({
@@ -71,6 +73,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
   });
 
   await app.register(publicRoutes);
+  await app.register(payPublicRoutes);
   await app.register(
     async (api) => {
       await api.register(authRoutes);
@@ -84,6 +87,7 @@ export async function buildApp(opts: { logger?: boolean } = {}): Promise<Fastify
       await api.register(engagementRoutes);
       await api.register(adminCommercialRoutes);
       await api.register(pollRoutes);
+      await api.register(shopPaymentRoutes);
     },
     { prefix: "/api/v1" },
   );

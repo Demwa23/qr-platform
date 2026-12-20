@@ -30,6 +30,9 @@ services:
         generateValue: true
       - key: SCAN_HASH_SALT
         generateValue: true
+      # Encrypts shops' M-Pesa Daraja keys (Pay codes). Never change it once shops have saved keys.
+      - key: PAYMENT_CREDENTIALS_KEY
+        generateValue: true
       - key: TRUST_PROXY
         value: "true"
       - key: RUN_WORKER_IN_PROCESS

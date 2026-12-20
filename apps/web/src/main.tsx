@@ -14,6 +14,7 @@ const Codes = lazy(() => import("./pages/Codes"));
 const CreateCode = lazy(() => import("./pages/CreateCode"));
 const CodeDetail = lazy(() => import("./pages/CodeDetail"));
 const PollPresent = lazy(() => import("./pages/PollPresent"));
+const Payments = lazy(() => import("./pages/Payments"));
 
 const Bulk = lazy(() => import("./pages/Bulk"));
 const Analytics = lazy(() => import("./pages/Analytics"));
@@ -77,6 +78,7 @@ createRoot(document.getElementById("root")!).render(
                     <Route path="/codes" element={<Codes />} />
                     <Route path="/codes/new" element={<CreateCode />} />
                     <Route path="/codes/:id" element={<CodeDetail />} />
+                    <Route path="/payments" element={<Payments />} />
                     <Route path="/templates" element={<Templates />} />
                     <Route path="/bulk" element={<Bulk />} />
                     <Route path="/analytics" element={<Analytics />} />

@@ -17,6 +17,7 @@ export async function runUsageAlerts(): Promise<number> {
         ["scans", usage.scansThisMonth, plan.limits.monthlyScans, "scans this month"],
         ["products", usage.products ?? 0, plan.limits.maxProducts, "product pages"],
         ["api", usage.apiRequestsThisMonth ?? 0, plan.limits.apiRequestsPerMonth, "API requests this month"],
+        ["payments", usage.paymentRequestsThisMonth ?? 0, plan.limits.paymentRequestsPerMonth, "customer payments this month"],
       ];
       for (const [key, used, max, label] of checks) {
         if (unlimited(max) || max <= 0) continue;
@@ -27,7 +28,7 @@ export async function runUsageAlerts(): Promise<number> {
           notify(db, id, { roles: ["owner", "admin"] }, {
             type: "usage.limit", email: true, link: "/billing",
             title: level === 100 ? `You've reached your ${label} limit` : `You've used 80% of your ${label}`,
-            body: `Your ${plan.name} plan includes ${max.toLocaleString("en-KE")} ${label}; you're at ${used.toLocaleString("en-KE")}.${key === "scans" ? " Your codes keep working; upgrade for more analytics capacity." : " Upgrade your plan to keep growing."}`,
+            body: `Your ${plan.name} plan includes ${max.toLocaleString("en-KE")} ${label}; you're at ${used.toLocaleString("en-KE")}.${key === "scans" ? " Your codes keep working; upgrade for more analytics capacity." : key === "payments" ? " At 100%, Pay codes stop taking payments until next month. Upgrade to keep taking payments." : " Upgrade your plan to keep growing."}`,
           }),
         );
         if (ok) sent++;
