@@ -7,7 +7,8 @@ import { checkStaffPin, pinMessage } from "../services/staffPin.js";
 import { config } from "../config.js";
 import { message, page, type Look } from "./public.js";
 
-const css = { css: BIZ_CSS };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return BIZ_CSS; } };
 const COOKIE = "qrl";
 const cookieOpts = (code: string) => ({ path: `/r/${code}`, httpOnly: true, sameSite: "lax" as const, secure: config.SHORT_URL_BASE.startsWith("https:"), maxAge: 3 * 365 * 86400 });
 

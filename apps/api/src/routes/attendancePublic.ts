@@ -5,7 +5,8 @@ import { BIZ_CSS, deviceHash, deviceId, eatTime, ensureFormParser, esc, field, f
 import { clock, dayEvents, kioskValid, linkPhone, readAttendance, staffByDevice } from "../services/attendance.js";
 import { message, page, type Look } from "./public.js";
 
-const css = { css: `${BIZ_CSS}\n.times{list-style:none;padding:0;margin:10px 0 0}.times li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef0f4}.times li:last-child{border-bottom:0}` };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return `${BIZ_CSS}\n.times{list-style:none;padding:0;margin:10px 0 0}.times li{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eef0f4}.times li:last-child{border-bottom:0}`; } };
 const DEVICE = "qra";
 const kOf = (v: unknown) => (typeof v === "string" && v.length <= 40 ? v : "");
 const dev = (req: FastifyRequest, reply: FastifyReply, code: string) => deviceHash("attendance", deviceId(req, reply, code, DEVICE));

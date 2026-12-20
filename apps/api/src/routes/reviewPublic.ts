@@ -7,7 +7,8 @@ import { feedbackForCustomer, readReview, submitFeedback } from "../services/fee
 import { complaintTrackBody, reviewFormBody, reviewThanksBody, type ReviewFormState } from "../services/reviewPage.js";
 import { message, page, type Look } from "./public.js";
 
-const css = { css: BIZ_CSS };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return BIZ_CSS; } };
 const COOKIE = "qrf";
 
 function form(reply: FastifyReply, code: string, p: ReviewPayload, look: Look, st: ReviewFormState = {}, status = 200) {

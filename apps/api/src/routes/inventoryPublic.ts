@@ -8,7 +8,8 @@ import { applyMovement, itemByTag, readInventory } from "../services/inventory.j
 import { checkStaffPin, pinMessage, STAFF_SESSION_HOURS, staffSessionToken, staffSessionValid } from "../services/staffPin.js";
 import { message, page, type Look } from "./public.js";
 
-const css = { css: `${BIZ_CSS}\n.acts form{border-top:1px solid #eef0f4;padding-top:12px;margin-top:12px}.acts .row2 .btn{margin-top:0}.log{list-style:none;padding:0;margin:0}.log li{padding:6px 0;border-bottom:1px solid #eef0f4;font-size:.85rem}.log li:last-child{border:0}` };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return `${BIZ_CSS}\n.acts form{border-top:1px solid #eef0f4;padding-top:12px;margin-top:12px}.acts .row2 .btn{margin-top:0}.log{list-style:none;padding:0;margin:0}.log li{padding:6px 0;border-bottom:1px solid #eef0f4;font-size:.85rem}.log li:last-child{border:0}`; } };
 const SESSION = "qrst";
 const sessionOpts = (code: string) => ({ path: `/r/${code}`, httpOnly: true, sameSite: "lax" as const, secure: config.SHORT_URL_BASE.startsWith("https:"), maxAge: STAFF_SESSION_HOURS * 3600 });
 

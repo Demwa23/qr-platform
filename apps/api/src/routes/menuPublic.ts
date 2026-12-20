@@ -10,7 +10,8 @@ import { message, page, type Look } from "./public.js";
 
 /** Guest side of menu codes: the menu, placing an order, paying for it and the live order status page. */
 
-const css = { css: BIZ_CSS };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return BIZ_CSS; } };
 
 function menuForm(reply: FastifyReply, code: string, menu: MenuPayload, look: Look, opts: { table?: string | null; state?: MenuFormState } = {}, status = 200) {
   return page(reply, status, menu.title, menuBody(code, menu, signForm("order", code), opts), look, { form: true, wide: true, ...css });

@@ -38,7 +38,10 @@ describe("staff attendance", () => {
 
     const a = phone();
     const url = `/r/${qr.shortCode}`;
-    expect((await a.get(url)).body).toContain("Link this phone");
+    const first = (await a.get(url)).body;
+    expect(first).toContain("Link this phone");
+    expect(first).toContain(".pill{");
+    expect(first).not.toContain("}undefined");
     const wrong = await a.post(`${url}/link`, { t: tok(qr.shortCode, "alink"), staffNo: "W-001", pin: "0000" });
     expect(wrong.statusCode).toBe(403);
     const nobody = await a.post(`${url}/link`, { t: tok(qr.shortCode, "alink"), staffNo: "NOPE", pin: "4826" });

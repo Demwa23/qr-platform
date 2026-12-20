@@ -9,7 +9,8 @@ import { loadPayAccount, refreshShopPayment, startStkPush } from "../services/sh
 import { checkStaffPin, pinMessage } from "../services/staffPin.js";
 import { message, page, type Look } from "./public.js";
 
-const css = { css: `${BIZ_CSS}\n.tk{display:flex;justify-content:space-between;gap:8px;align-items:center}.ev{color:#4b5563;margin:2px 0}.ok2{color:#166534;font-weight:700}.bad2{color:#991b1b;font-weight:700}` };
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return `${BIZ_CSS}\n.tk{display:flex;justify-content:space-between;gap:8px;align-items:center}.ev{color:#4b5563;margin:2px 0}.ok2{color:#166534;font-weight:700}.bad2{color:#991b1b;font-weight:700}`; } };
 
 /** Event times are entered as local (EAT) times without an offset. */
 export const eventDate = (v: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : v.length === 16 ? `${v}:00+03:00` : `${v}+03:00`);

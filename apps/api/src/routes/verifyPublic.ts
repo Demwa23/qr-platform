@@ -5,13 +5,12 @@ import { addReport, checkSerial, readVerify, type CheckOutcome } from "../servic
 import { recordScan } from "../services/analytics.js";
 import { message, page, scanMeta, type Look } from "./public.js";
 
-const css = {
-  css: `${BIZ_CSS}
+/** A getter: the shared CSS lives in a module that is still loading when this one is first evaluated. */
+const css = { get css() { return `${BIZ_CSS}
 .verdict{border-radius:18px;padding:22px 18px;text-align:center;margin-bottom:14px}.verdict .ic{font-size:3rem;line-height:1}.verdict h1{margin:8px 0 4px;color:inherit}
 .verdict.ok{background:#dcfce7;color:#14532d}.verdict.warn{background:#fef3c7;color:#78350f}.verdict.bad{background:#fee2e2;color:#7f1d1d}
 .facts{width:100%;border-collapse:collapse;margin-top:8px}.facts td{padding:6px 2px;border-bottom:1px solid #eef0f4}.facts td:first-child{color:#6b7280;width:42%}
-.serial{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;font-weight:700}`,
-};
+.serial{font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;font-weight:700}`; } };
 const DEVICE = "qrv";
 
 function header(p: VerifyPayload) {
