@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, QR_TYPES, type QrCode, type QrType } from "@qr/shared";
+import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, QR_TYPES, vcardPayload, type QrCode, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { one, many, type Db } from "../db.js";
 import { badRequest, conflict, notFound, planLimit, forbidden } from "../errors.js";
@@ -147,6 +147,10 @@ async function assertContentRefs(db: Db, orgId: string, type: QrType, payload: a
     const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind='document'`, [payload.fileId, orgId]);
     if (!f) throw badRequest("Upload the document first");
   }
+  if (type === "vcard" && payload.photoFileId) {
+    const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [payload.photoFileId, orgId]);
+    if (!f) throw badRequest("Upload the photo first");
+  }
   return null;
 }
 
@@ -207,6 +211,15 @@ export async function getQrRow(db: Db, orgId: string, id: string) {
   return r;
 }
 
+/** The part of a payload that counts as its destination. A business card's design (template, colour, photo) is not. */
+function destinationOf(type: QrType, payload: any) {
+  if (type !== "vcard" || !payload) return payload;
+  // Codes saved before card designs existed lack the newer fields; fill defaults so they compare equal.
+  const parsed = vcardPayload.safeParse(payload);
+  const { template: _t, color: _c, photoFileId: _p, ...rest } = parsed.success ? parsed.data : payload;
+  return rest;
+}
+
 export async function updateQr(db: Db, orgId: string, actor: { userId: string | null; apiKeyId?: string | null; ip?: string }, id: string, input: z.infer<typeof updateQrSchema>): Promise<QrCode> {
   const cur = await getQrRow(db, orgId, id);
   if (cur.blocked_at && input.status && input.status !== "archived") throw forbidden("This code was blocked by the platform and cannot be re-activated");
@@ -219,7 +232,7 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
     newPayload = validatePayload(cur.type, input.payload);
     // A poll's questions are its content, not a destination: every plan can edit them (within its poll limits).
     if (cur.type === "poll") await assertPollFitsPlan(db, orgId, newPayload);
-    else if (cur.kind === "dynamic" && JSON.stringify(newPayload) !== JSON.stringify(cur.payload)) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
+    else if (cur.kind === "dynamic" && JSON.stringify(destinationOf(cur.type, newPayload)) !== JSON.stringify(destinationOf(cur.type, cur.payload))) await assertFeature(db, orgId, "editableDestinations", "Editing the destination of a dynamic QR code");
     await assertDestinationAllowed(db, cur.type, newPayload);
     const pid = await assertContentRefs(db, orgId, cur.type, newPayload);
     if (pid) set("product_id", pid);

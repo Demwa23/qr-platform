@@ -6,6 +6,7 @@ import { Button, Field, Input, Select, Textarea, useToast } from "./ui";
 import { api, useSession } from "../lib/session";
 import { errorMessage } from "../lib/util";
 import { PollBuilder } from "./PollBuilder";
+import { CardForm } from "./CardForm";
 
 const NETWORK_LABELS: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X (Twitter)", tiktok: "TikTok", linkedin: "LinkedIn", youtube: "YouTube", whatsapp: "WhatsApp", telegram: "Telegram", website: "Website", other: "Other link" };
 
@@ -85,17 +86,7 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
         </div>
       );
     case "vcard":
-      return (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {text("firstName", "First name")}{text("lastName", "Last name")}
-          {text("organization", "Company")}{text("title", "Job title")}
-          {text("phone", "Work phone", { type: "tel" })}{text("mobile", "Mobile", { type: "tel" })}
-          {text("email", "Email", { type: "email" })}{text("website", "Website", { type: "url" })}
-          <div className="sm:col-span-2">{text("address", "Address")}</div>
-          <div className="sm:col-span-2"><Field label="Note"><Textarea rows={2} value={value.note ?? ""} onChange={(e) => set("note", e.target.value)} /></Field></div>
-          {showErrors && errors._ && <p className="text-xs text-red-600 sm:col-span-2">{errors._}</p>}
-        </div>
-      );
+      return <CardForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "geo":
       return (
         <div className="grid gap-4 sm:grid-cols-2">

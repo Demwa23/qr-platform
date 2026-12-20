@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { cardPage, cardVcf, readCard } from "../services/cardPage.js";
 import { checkPollAnswers, encodeContent, pollPayload, type PollPayload, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { many, one, pool, system } from "../db.js";
@@ -106,12 +107,6 @@ function landing(reply: FastifyReply, code: string, type: QrType, p: any, look: 
       return page(reply, 200, "Message", `<section class="card"><h1>Message</h1><p>${esc(p.text)}</p></section>`, look);
     case "wifi":
       return page(reply, 200, `Wi-Fi: ${p.ssid}`, `<section class="card"><h1>Join Wi-Fi</h1><dl><dt>Network</dt><dd>${esc(p.ssid)}</dd>${p.encryption !== "nopass" ? `<dt>Password</dt><dd>${esc(p.password)}</dd>` : ""}<dt>Security</dt><dd>${esc(p.encryption)}</dd></dl></section>`, look);
-    case "vcard": {
-      const name = [p.firstName, p.lastName].filter(Boolean).join(" ") || p.organization;
-      const rows = [["Organization", p.organization], ["Title", p.title], ["Phone", p.phone], ["Mobile", p.mobile], ["Email", p.email], ["Website", p.website], ["Address", p.address]]
-        .filter(([, v]) => v).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
-      return page(reply, 200, name, `<section class="card"><h1>${esc(name)}</h1><dl>${rows}</dl><a class="btn" href="${esc(code)}?download=1">Save contact</a></section>`, look);
-    }
     case "event":
       return page(reply, 200, p.title, `<section class="card"><h1>${esc(p.title)}</h1><dl><dt>Starts</dt><dd>${esc(new Date(p.start).toUTCString())}</dd><dt>Ends</dt><dd>${esc(new Date(p.end).toUTCString())}</dd>${p.location ? `<dt>Location</dt><dd>${esc(p.location)}</dd>` : ""}</dl>${p.description ? `<p>${esc(p.description)}</p>` : ""}<a class="btn" href="${esc(code)}?download=1">Add to calendar</a></section>`, look);
     case "social":
@@ -242,6 +237,32 @@ async function sendStored(reply: FastifyReply, file: any, download: boolean) {
     .send(data);
 }
 
+// ---------- contact (vCard) digital business cards ----------
+
+/** The card's own photo, when it still exists in the owner's files. */
+async function cardPhoto(qr: any, photoFileId: string) {
+  if (!photoFileId) return null;
+  return system((db) => one(db, `SELECT * FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [photoFileId, qr.org_id]));
+}
+
+async function contactCard(reply: FastifyReply, code: string, qr: any, look: Look) {
+  const p = readCard(qr.payload);
+  const photo = await cardPhoto(qr, p.photoFileId);
+  const card = cardPage(p, {
+    code, photoUrl: photo ? `/r/${code}/photo` : null, logoUrl: look.logoUrl, brandColor: look.primaryColor,
+    shareUrl: `${config.SHORT_URL_BASE.replace(/\/$/, "")}/${code}`,
+  });
+  // The card shows the company logo itself, so the generic brand header is left out.
+  return page(reply, 200, card.title, card.body, { ...look, logoUrl: null, name: look.platform }, { css: card.css });
+}
+
+async function contactVcf(qr: any) {
+  const p = readCard(qr.payload);
+  const f = await cardPhoto(qr, p.photoFileId);
+  const photo = f && Number(f.size_bytes) <= 1024 * 1024 ? { mime: f.mime, data: await storage.get(f.storage_key) } : null;
+  return cardVcf(p, photo);
+}
+
 export async function publicRoutes(app: FastifyInstance) {
   app.get("/health", async () => {
     await pool.query("SELECT 1");
@@ -261,7 +282,7 @@ export async function publicRoutes(app: FastifyInstance) {
 
     const download = (req.query as any)?.download === "1";
     if (download && (qr.type === "vcard" || qr.type === "event")) {
-      const body = qr.type === "event" ? `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//QR Nexus//EN\n${encodeContent("event", qr.payload)}\nEND:VCALENDAR\n` : encodeContent("vcard", qr.payload);
+      const body = qr.type === "event" ? `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//QR Nexus//EN\n${encodeContent("event", qr.payload)}\nEND:VCALENDAR\n` : await contactVcf(qr);
       return reply
         .type(qr.type === "event" ? "text/calendar; charset=utf-8" : "text/vcard; charset=utf-8")
         .header("Content-Disposition", `attachment; filename="${qr.type === "event" ? "event.ics" : "contact.vcf"}"`)
@@ -280,6 +301,9 @@ export async function publicRoutes(app: FastifyInstance) {
         const target = encodeContent(qr.type, p).replace(/^SMSTO:([^:]*):(.*)$/s, (_m, n, b) => `sms:${n}${b ? `?body=${encodeURIComponent(b)}` : ""}`);
         return reply.redirect(target, 302);
       }
+      case "vcard":
+        return contactCard(reply, code, qr, look);
+
       case "product":
         return productPage(reply, code, qr.product_id ?? p.productId, look);
       case "poll":
@@ -371,6 +395,16 @@ export async function publicRoutes(app: FastifyInstance) {
     const b = effectiveBranding(plan, { name: qr.org_name, branding: qr.org_branding }, qr.client_id ? { name: qr.client_name, branding: qr.client_branding } : null);
     if (!b.logoFileId) throw notFound("File");
     const f = await system((db) => one(db, `SELECT * FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('logo','image')`, [b.logoFileId, qr.org_id]));
+    if (!f) throw notFound("File");
+    return sendStored(reply, f, false);
+  });
+
+  /** Photo on a contact code's business card page. */
+  app.get("/r/:code/photo", async (req, reply) => {
+    const { code } = parse(z.object({ code: z.string().regex(CODE_RE) }), req.params);
+    const qr = await loadForScan(code);
+    if (!qr || qr.type !== "vcard" || unavailable(qr)) throw notFound("File");
+    const f = await cardPhoto(qr, readCard(qr.payload).photoFileId);
     if (!f) throw notFound("File");
     return sendStored(reply, f, false);
   });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { pollPayload, emptyQuestion } from "./poll.js";
+import { cardFields } from "./card.js";
 
 /** Every QR content type the platform supports. */
 export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll"] as const;
@@ -47,6 +48,7 @@ export const vcardPayload = z.object({
   website: z.string().max(500).optional().default(""),
   address: z.string().max(300).optional().default(""),
   note: z.string().max(500).optional().default(""),
+  ...cardFields,
 }).refine((v) => v.firstName || v.lastName || v.organization, "A name or organization is required");
 export const geoPayload = z.object({
   latitude: z.number().min(-90).max(90),
@@ -220,7 +222,7 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
   phone: { number: "" },
   sms: { number: "", message: "" },
   wifi: { ssid: "", password: "", encryption: "WPA", hidden: false },
-  vcard: { firstName: "", lastName: "", organization: "", title: "", phone: "", mobile: "", email: "", website: "", address: "", note: "" },
+  vcard: { firstName: "", lastName: "", organization: "", title: "", phone: "", mobile: "", email: "", website: "", address: "", note: "", photoFileId: "", whatsapp: "", socials: [], template: "classic", color: "" },
   geo: { latitude: 0, longitude: 0, label: "" },
   event: { title: "", start: "", end: "", location: "", description: "" },
   product: { productId: "" },
