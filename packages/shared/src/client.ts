@@ -1,5 +1,6 @@
 import type { QrType } from "./content.js";
 import type { QrStyleInput } from "./style.js";
+import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
 export class ApiRequestError extends Error {
@@ -270,6 +271,17 @@ export class QrApi {
   payment(id: string) { return this.req<Payment & { failureReason?: string }>("GET", `/billing/payments/${id}`); }
   invoices() { return this.req<{ items: Invoice[] }>("GET", "/billing/invoices"); }
   async invoicePdf(id: string): Promise<Blob> { return (await this.raw("GET", `/billing/invoices/${id}/pdf`)).blob(); }
+
+  // ---------- shop payments (Pay codes) ----------
+  paymentAccounts() { return this.req<{ items: PaymentAccount[] }>("GET", "/payment-accounts"); }
+  createPaymentAccount(b: PaymentAccountInput) { return this.req<PaymentAccount>("POST", "/payment-accounts", { body: b }); }
+  updatePaymentAccount(id: string, b: Partial<PaymentAccountInput>) { return this.req<PaymentAccount>("PATCH", `/payment-accounts/${id}`, { body: b }); }
+  deletePaymentAccount(id: string) { return this.req<{ ok: true }>("DELETE", `/payment-accounts/${id}`); }
+  verifyPaymentAccount(id: string) { return this.req<PaymentAccount>("POST", `/payment-accounts/${id}/verify`, { body: {} }); }
+  shopPayments(q: ShopPaymentQuery = {}) { return this.req<Paginated<ShopPayment> & { paidAmount: number }>("GET", "/shop-payments", { query: q as Query }); }
+  shopPayment(id: string) { return this.req<ShopPayment>("GET", `/shop-payments/${id}`); }
+  shopPaymentSummary(q: { qrId?: string; tz?: string } = {}) { return this.req<ShopPaymentSummary>("GET", "/shop-payments/summary", { query: q }); }
+  async shopPaymentsCsv(q: ShopPaymentQuery = {}): Promise<Blob> { return (await this.raw("GET", "/shop-payments/export.csv", { query: q as Query })).blob(); }
 
   // ---------- platform admin ----------
   admin = {

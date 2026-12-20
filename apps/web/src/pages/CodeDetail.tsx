@@ -10,6 +10,7 @@ import { ScanTrend } from "../components/Charts";
 import { AdvancedPanels } from "./Analytics";
 import { OrgRefFields, useOrg, useOrgRefs } from "../components/OrgRefs";
 import { UpgradePrompt } from "../components/Plans";
+import { PaymentSummary, PaymentTable } from "./Payments";
 import { browserTz, errorMessage, fmtDateTime, fmtNum, saveBlob, slug } from "../lib/util";
 
 type Tab = "overview" | "design" | "analytics" | "history";
@@ -113,7 +114,8 @@ function Overview({ qr }: { qr: QrCode }) {
   const toRefs = (x: QrCode) => ({ campaignId: x.campaignId ?? "", branchId: x.branchId ?? "", clientId: x.clientId ?? "", category: x.category ?? "" });
   const [orgRefs, setOrgRefs] = useState(toRefs(qr));
   useEffect(() => setOrgRefs(toRefs(qr)), [qr]);
-  const lockedDestination = qr.kind === "dynamic" && lim && !lim.editableDestinations;
+  // A Pay code's amount and wording stay editable on every plan; only moving it to another M-Pesa account is gated (by the API).
+  const lockedDestination = qr.kind === "dynamic" && lim && !lim.editableDestinations && qr.type !== "pay";
   const errors = useMemo(() => validatePayload(qr.type, payload), [qr.type, payload]);
   const contentChanged = JSON.stringify(payload) !== JSON.stringify(qr.payload);
   const save = useMutation({
@@ -138,8 +140,9 @@ function Overview({ qr }: { qr: QrCode }) {
             </Card>
           </div>
         )}
-        <Card title={qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
-          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
+        {qr.type === "pay" && s.can("payments:read") && <PayCodePayments qrId={qr.id} />}
+        <Card title={qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
+          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{qr.type === "pay" ? "Save payment settings" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
         )}>
           {qr.kind === "static" && editable && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Static codes encode their content directly. Changing it creates a different image, so codes you already printed will keep the old content.</p>}
           {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">Changes apply to every printed copy immediately. Previous destinations are kept in the change history.</p>}
@@ -244,6 +247,20 @@ function History({ qr }: { qr: QrCode }) {
           </li>
         ))}
       </ol>
+    </Card>
+  );
+}
+
+/** Latest payments taken by a Pay code, refreshed while the page is open. */
+function PayCodePayments({ qrId }: { qrId: string }) {
+  const s = useSession();
+  const list = useQuery({ queryKey: ["shop-payments", s.org?.id, { qrId, recent: true }], queryFn: () => api.shopPayments({ qrId, pageSize: 10 }), refetchInterval: 10_000 });
+  return (
+    <Card title="Payments" actions={<Link className="text-sm text-blue-600" to={`/payments?qrId=${qrId}`}>See all</Link>}>
+      <div className="space-y-4">
+        <PaymentSummary qrId={qrId} />
+        {list.data && (list.data.items.length ? <PaymentTable items={list.data.items} showCode={false} /> : <p className="text-sm text-slate-500">No payments yet. Scan the code with your phone to try it.</p>)}
+      </div>
     </Card>
   );
 }

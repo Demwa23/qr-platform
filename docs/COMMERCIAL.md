@@ -29,6 +29,16 @@ These prices and limits are the starting values. The owner should confirm them b
 
 The retired "Pro" plan from the first release is hidden, and its subscribers are moved to Starter with their paid period kept.
 
+### Pay code limits (added by `migrations/006_shop_payments.sql`)
+
+| | Free | Starter | Business | Enterprise |
+|---|---|---|---|---|
+| M-Pesa accounts (`maxPaymentAccounts`) | 1 | 1 | 5 | Unlimited |
+| Customer payments per month (`paymentRequestsPerMonth`, every STK push counts) | 50 | 2,000 | 20,000 | Unlimited |
+| Payments CSV export (`paymentsExport`) | — | ✓ | ✓ | ✓ |
+
+Pay codes are dynamic, so they also count against `maxDynamicQr`. Every plan can change a Pay code's amount and wording after printing; moving it to a different M-Pesa account needs `editableDestinations`. At the monthly limit the payment page asks customers to pay at the counter, and owners are warned at 80% and 100%. The platform takes no cut: money goes straight to the shop's own Till or Paybill.
+
 ## Changing plans: Admin → Plans & limits
 
 - **Edit** opens the full editor:

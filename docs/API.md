@@ -112,6 +112,22 @@ The typed client in `packages/shared/src/client.ts` (`QrApi`) covers every endpo
 | POST | /webhooks/stripe | Stripe signature verified |
 | POST | /webhooks/mpesa/:secret | Daraja callback; confirmed with an STK Query |
 
+## Shop payments (Pay codes)
+A `pay` QR code (dynamic only) opens a payment page: the customer enters an amount (or sees a fixed one) and their phone number, and approves an M-Pesa STK push to the workspace's own Till or Paybill. Payload: `{accountId, title, description?, amountMode: "open"|"fixed", amount?, minAmount?, maxAmount?, askReference?, referenceLabel?, referenceRequired?, acceptingPayments?, thankYouMessage?}`.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | /payment-accounts | The workspace's M-Pesa accounts. Daraja keys are never returned (only `hasCredentials` and the key's last 4 characters). Owner, admin, editor. |
+| POST / PATCH / DELETE | /payment-accounts, /payment-accounts/:id | `{name, environment: sandbox|production, accountType: till|paybill, businessShortCode, tillNumber?, defaultReference?, consumerKey, consumerSecret, passkey, isActive?}`. Keys are encrypted at rest; omit them on PATCH to keep the saved ones. Owner or admin. Plan limit `maxPaymentAccounts`. Delete is refused while a Pay code uses the account. |
+| POST | /payment-accounts/:id/verify | Checks the keys with Daraja's OAuth endpoint (no money moves) |
+| GET | /shop-payments | `?qrId&accountId&status&from&to&search&page&pageSize`; `search` matches the receipt, phone or reference. Returns `paidAmount` for the filter. API key scope `payments:read`. |
+| GET | /shop-payments/summary | Today and this month (in `tz`), pending, failed today, requests used against `paymentRequestsPerMonth` |
+| GET | /shop-payments/:id | Settles a pending payment by STK Query if its callback is late |
+| GET | /shop-payments/export.csv | Plan feature `paymentsExport` |
+| POST | /webhooks/shop-mpesa/:token | Daraja callback for one account; confirmed with an STK Query using that shop's keys |
+
+Customer pages (no account, no JavaScript): `GET /r/:code` shows the form, `POST /r/:code/pay` (signed form token, honeypot, per-phone and per-IP limits, one waiting prompt per phone) sends the STK push and redirects to `GET /r/:code/pay/:paymentId?k=<token>`, which refreshes itself until the payment is paid, failed or cancelled.
+
 ## Platform admin (`isPlatformAdmin` users only)
 - `GET /admin/stats`, `GET /admin/revenue` (MRR, ARR, by month, plan and method, growth), `GET /admin/volume`, `GET /admin/health`
 - Subscriptions: `GET /admin/subscriptions`; grant: `POST /admin/orgs/:id/grant` (`{planId, interval, days, amountKes?}`); suspend: `PATCH /admin/orgs/:id`

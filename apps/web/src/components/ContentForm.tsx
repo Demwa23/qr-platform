@@ -5,6 +5,7 @@ import { SOCIAL_NETWORKS, type QrType } from "@qr/shared";
 import { Button, Field, Input, Select, Textarea, useToast } from "./ui";
 import { api, useSession } from "../lib/session";
 import { errorMessage } from "../lib/util";
+import { PayForm } from "./PayForm";
 
 const NETWORK_LABELS: Record<string, string> = { facebook: "Facebook", instagram: "Instagram", x: "X (Twitter)", tiktok: "TikTok", linkedin: "LinkedIn", youtube: "YouTube", whatsapp: "WhatsApp", telegram: "Telegram", website: "Website", other: "Other link" };
 
@@ -104,6 +105,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
           <button type="button" className="text-left text-sm text-blue-600 sm:col-span-2" onClick={() => navigator.geolocation?.getCurrentPosition((p) => onChange({ ...value, latitude: +p.coords.latitude.toFixed(6), longitude: +p.coords.longitude.toFixed(6) }))}>Use my current location</button>
         </div>
       );
+    case "pay":
+      return <PayForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "product":
       return <ProductPicker value={value.productId} onChange={(id) => set("productId", id)} error={err("productId")} />;
     case "document":
