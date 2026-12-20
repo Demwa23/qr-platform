@@ -80,6 +80,8 @@ export interface PlanLimits {
   feedbackPerMonth: number;
   /** Loyalty card holders across the workspace. */
   loyaltyMembers: number;
+  /** Anti-counterfeit serials (labels) per workspace. */
+  verifySerials: number;
 }
 
 /** Safe defaults for any key missing from a stored plan (keeps older plan rows valid). */
@@ -92,6 +94,7 @@ export const DEFAULT_LIMITS: PlanLimits = {
   maxPaymentAccounts: 1, paymentRequestsPerMonth: 50, paymentsExport: false,
   solutionsExport: false,
   menuItems: 30, menuOrdersPerMonth: 100,
+  verifySerials: 100,
   loyaltyMembers: 50,
   feedbackPerMonth: 50,
 };
@@ -108,6 +111,7 @@ export const LIMIT_LABELS: Record<keyof PlanLimits, string> = {
   maxPaymentAccounts: "M-Pesa payment accounts", paymentRequestsPerMonth: "Customer payments per month", paymentsExport: "Payments CSV export",
   solutionsExport: "Business tools CSV export",
   menuItems: "Dishes per menu", menuOrdersPerMonth: "Menu orders per month",
+  verifySerials: "Product verification labels",
   loyaltyMembers: "Loyalty card members",
   feedbackPerMonth: "Reviews and complaints per month",
 };
@@ -302,6 +306,7 @@ export interface Usage {
   paymentRequestsThisMonth?: number;
   paymentAccounts?: number;
   menuOrdersThisMonth?: number;
+  verifySerials?: number;
   feedbackThisMonth?: number;
   loyaltyMembers?: number;
 }

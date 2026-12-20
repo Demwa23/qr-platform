@@ -10,3 +10,4 @@ export * from "./pageTemplates.js";
 export * from "./menu.js";
 export * from "./feedback.js";
 export * from "./loyalty.js";
+export * from "./verify.js";

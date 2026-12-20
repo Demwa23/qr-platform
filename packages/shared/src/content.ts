@@ -4,11 +4,12 @@ import { cardFields } from "./card.js";
 
 import { formatKes, payPayload } from "./pay.js";
 import { menuItemCount, menuPayload, newMenuId } from "./menu.js";
+import { verifyPayload } from "./verify.js";
 import { loyaltyPayload } from "./loyalty.js";
 import { reviewPayload } from "./feedback.js";
 
 /** Every QR content type the platform supports. */
-export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay", "menu", "review", "loyalty"] as const;
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify"] as const;
 export type QrType = (typeof QR_TYPES)[number];
 
 const httpUrl = z
@@ -86,7 +87,7 @@ export const documentPayload = z.object({
 });
 
 /** Types that need a hosted page, so they can only be dynamic codes. */
-export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay", "menu", "review", "loyalty"];
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay", "menu", "review", "loyalty", "verify"];
 
 export const payloadSchemas = {
   url: urlPayload,
@@ -104,6 +105,7 @@ export const payloadSchemas = {
   poll: pollPayload,
   pay: payPayload,
   menu: menuPayload,
+  verify: verifyPayload,
   loyalty: loyaltyPayload,
   review: reviewPayload,
 } as const;
@@ -188,6 +190,7 @@ export function encodeContent(type: QrType, raw: unknown): string {
     case "menu":
     case "review":
     case "loyalty":
+    case "verify":
       throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
   }
 }
@@ -211,6 +214,7 @@ export function summarizeContent(type: QrType, p: any): string {
     case "pay": return `${p?.title ?? "Payment"} · ${p?.amountMode === "fixed" ? formatKes(p?.amount) : "any amount"}`;
     case "review": return `${p?.title ?? "Reviews"} · reviews and complaints`;
     case "loyalty": return `${p?.title ?? "Loyalty"} · ${p?.stampsRequired ?? 10} stamps for ${p?.reward ?? "a reward"}`;
+    case "verify": return `${p?.brand ? `${p.brand} ` : ""}${p?.title ?? "Product"} · authenticity check`;
     case "menu": return `${p?.title ?? "Menu"} · ${menuItemCount(p)} dish${menuItemCount(p) === 1 ? "" : "es"}`;
   }
 }
@@ -231,6 +235,7 @@ export const QR_TYPE_LABELS: Record<QrType, string> = {
   poll: "Poll / feedback",
   pay: "Pay with M-Pesa",
   menu: "Restaurant menu & ordering",
+  verify: "Product verification (anti-counterfeit)",
   loyalty: "Loyalty stamp card",
   review: "Reviews & complaints",
 };
@@ -255,6 +260,7 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
   pay: { accountId: "", title: "", description: "", amountMode: "open", amount: null, minAmount: 1, maxAmount: 250000, askReference: false, referenceLabel: "Order number", referenceRequired: false, acceptingPayments: true, thankYouMessage: "" },
   review: { title: "", question: "How was your experience?", categories: [], allowComplaints: true, askContact: "low_ratings", publicReviewUrl: "", publicReviewMinRating: 4, alertAtOrBelow: 2, acceptingFeedback: true, thankYouMessage: "" },
   loyalty: { title: "", reward: "", stampsRequired: 10, description: "", maxStampsPerDay: 1, acceptingMembers: true, terms: "" },
+  verify: { title: "", brand: "", description: "", warnAfterDevices: 3, allowReports: true, supportPhone: "", buyUrl: "" },
   get menu() {
     return { title: "", description: "", sections: [{ id: newMenuId(), name: "Mains", items: [{ id: newMenuId(), name: "", description: "", price: 0, available: true }] }], ordering: "table", tables: [], payment: "none", accountId: null, acceptingOrders: true, footnote: "", thankYouMessage: "" };
   },

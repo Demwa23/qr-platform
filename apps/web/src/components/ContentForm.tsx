@@ -9,6 +9,7 @@ import { PollBuilder } from "./PollBuilder";
 import { CardForm } from "./CardForm";
 import { PayForm } from "./PayForm";
 import { MenuBuilder } from "../features/menu";
+import { VerifyForm } from "../features/verify";
 import { LoyaltyForm } from "../features/loyalty";
 import { ReviewForm } from "../features/reviews";
 
@@ -106,6 +107,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
       return <PayForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "menu":
       return <MenuBuilder value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "verify":
+      return <VerifyForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "loyalty":
       return <LoyaltyForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "review":

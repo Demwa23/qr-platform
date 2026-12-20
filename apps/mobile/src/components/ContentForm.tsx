@@ -9,6 +9,7 @@ import { Button, Chip, Field, Input, s } from "./ui";
 import { PollFields } from "./Poll";
 import { PayFields } from "./Payments";
 import { MenuFields } from "./solutions/menu";
+import { VerifyFields } from "./solutions/verify";
 import { LoyaltyFields } from "./solutions/loyalty";
 import { ReviewFields } from "./solutions/reviews";
 
@@ -104,6 +105,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
       return <PayFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "menu":
       return <MenuFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "verify":
+      return <VerifyFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "loyalty":
       return <LoyaltyFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "review":

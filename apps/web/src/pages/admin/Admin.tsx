@@ -210,6 +210,7 @@ const NUM_LIMITS: [keyof PlanLimits, string, string?][] = [
   ["pollQuestions", "Questions per poll"], ["pollResponsesPerMonth", "Poll responses / month"],
   ["maxPaymentAccounts", "M-Pesa accounts (Pay codes)", "0 = off"], ["paymentRequestsPerMonth", "Customer payments / month"],
   ["menuItems", "Dishes per menu"], ["menuOrdersPerMonth", "Menu orders / month"],
+  ["verifySerials", "Verification labels"],
   ["loyaltyMembers", "Loyalty members"],
   ["feedbackPerMonth", "Reviews & complaints / month"],
 ];

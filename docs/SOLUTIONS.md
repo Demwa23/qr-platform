@@ -104,3 +104,42 @@ the dashboard or in the mobile app and stamp or redeem there (audited).
 | Starter | 1,000 |
 | Business | 10,000 |
 | Enterprise | Unlimited |
+
+## Anti-counterfeit product verification (type `verify`)
+
+Payload: `{ title, brand, description, warnAfterDevices (1–20), allowReports, supportPhone, buyUrl }` (`packages/shared/src/verify.ts`).
+
+The brand creates **label batches** (up to 5,000 labels each, optional lot number and best-before date). Every label
+gets a random 10-character serial (Crockford base32, shown as `XXXXX-XXXXX`, about 10^15 possibilities so serials
+can't be guessed) and its own QR code linking to `/r/:code/v/:serial`. Labels are printed from A4 PDF sheets
+(600 per PDF part) or sent to a printer as CSV. The code's own QR opens a page where buyers can type a serial.
+
+- **Without PIN:** the first checks show "Genuine product". When a label has been checked on more than
+  `warnAfterDevices` different phones the buyer sees "Be careful" and owners/admins get one alert per code per day.
+- **With scratch-off PIN:** each label also has a 6-digit PIN (stored encrypted with `PAYMENT_CREDENTIALS_KEY`) that the
+  brand prints under a scratch panel. The first phone to enter the right PIN claims it; the same PIN on another phone
+  shows "PIN was already used". 5 wrong PINs per label in an hour lock it for the hour. Only owners and admins can export
+  PINs (CSV or PDF), and every export is in the audit log.
+- Unknown serials show "Not recognised" (HTTP 404); cancelled labels or batches show "Cancelled code" (410).
+- Buyers can report a suspected fake (serial, where bought, comment, phone). Reports alert owners/admins (at most hourly).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET / POST | /r/:code, /r/:code/check | Type-a-serial page. |
+| GET / POST | /r/:code/v/:serial | Result page; POST takes the scratch PIN. |
+| GET / POST | /r/:code/report | Report a fake. |
+| GET | /api/v1/qr/:id/verify/summary | Labels, checked, month checks, genuine/suspicious/unknown (30 days), open reports. |
+| GET / POST | /api/v1/qr/:id/verify/batches | `{label, quantity, withPin, lot, expiresOn}`. |
+| PATCH | /api/v1/qr/:id/verify/batches/:batchId | `{voided}` cancels or restores the whole batch. |
+| GET | /api/v1/qr/:id/verify/batches/:batchId/labels.pdf | `part`, `pins=1` (owner/admin). |
+| GET | /api/v1/qr/:id/verify/batches/:batchId/serials.csv | `pins=1` (owner/admin). All plans. |
+| GET / PATCH | /api/v1/qr/:id/verify/serials/:serial | History; `{voided}`. |
+| GET | /api/v1/qr/:id/verify/checks(.csv) | `result` (or `flagged`); CSV needs `solutionsExport`. |
+| GET / PATCH | /api/v1/qr/:id/verify/reports(/:reportId) | `{status: new | investigating | closed}`. |
+
+| Plan | Verification labels per workspace |
+|---|---|
+| Free | 100 |
+| Starter | 5,000 |
+| Business | 50,000 |
+| Enterprise | Unlimited |

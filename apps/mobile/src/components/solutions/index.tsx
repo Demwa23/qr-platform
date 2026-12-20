@@ -1,12 +1,14 @@
 import type { ComponentType } from "react";
 import type { QrCode, QrType } from "@qr/shared";
 import { MenuOrdersTab } from "./menu";
+import { VerifyTab } from "./verify";
 import { LoyaltyTab } from "./loyalty";
 import { ReviewsTab } from "./reviews";
 
 /** Business tools: each type has a main working tab on the code screen. */
 export const SOLUTION_TABS: Partial<Record<QrType, { tab: string; settings: string; Tab: ComponentType<{ qr: QrCode }> }>> = {
   menu: { tab: "Orders", settings: "Menu", Tab: MenuOrdersTab },
+  verify: { tab: "Labels", settings: "Product", Tab: VerifyTab },
   loyalty: { tab: "Members", settings: "Card", Tab: LoyaltyTab },
   review: { tab: "Reviews", settings: "Settings", Tab: ReviewsTab },
 };

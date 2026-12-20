@@ -19,6 +19,7 @@ import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, su
 import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
 import { payPage } from "./payPublic.js";
 import { menuPage } from "./menuPublic.js";
+import { verifyPage } from "./verifyPublic.js";
 import { loyaltyPage } from "./loyaltyPublic.js";
 import { reviewPage } from "./reviewPublic.js";
 
@@ -169,7 +170,7 @@ function parseForm(body: string): Record<string, string[]> {
   return out;
 }
 
-function scanMeta(req: FastifyRequest) {
+export function scanMeta(req: FastifyRequest) {
   const h = req.headers;
   const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const q = req.query as any;
@@ -319,6 +320,8 @@ export async function publicRoutes(app: FastifyInstance) {
         return payPage(reply, code, qr, look);
       case "menu":
         return menuPage(req, reply, code, qr, look);
+      case "verify":
+        return verifyPage(req, reply, code, qr, look);
       case "loyalty":
         return loyaltyPage(req, reply, code, qr, look);
       case "review":

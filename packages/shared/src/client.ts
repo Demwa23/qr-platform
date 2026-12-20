@@ -5,6 +5,7 @@ import type { PageTemplate } from "./pageTemplates.js";
 import type { FeedbackEntry, FeedbackKind, FeedbackStatus, FeedbackSummary } from "./feedback.js";
 import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
+import type { ReportStatus, VerifyBatch, VerifyBatchInput, VerifyCheck, VerifyReport, VerifyResult, VerifySerial, VerifySummary } from "./verify.js";
 import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
@@ -205,6 +206,19 @@ export class QrApi {
   loyaltyMemberEvents(id: string, cardId: string) { return this.req<{ items: LoyaltyEvent[] }>("GET", `/qr/${id}/loyalty/members/${cardId}/events`); }
   loyaltyAction(id: string, cardId: string, action: "stamp" | "redeem", count = 1) { return this.req<LoyaltyMember>("POST", `/qr/${id}/loyalty/members/${cardId}/${action}`, { body: { count } }); }
   async loyaltyMembersCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/loyalty/members.csv`)).blob(); }
+  // ---------- product verification ----------
+  verifySummary(id: string) { return this.req<VerifySummary>("GET", `/qr/${id}/verify/summary`); }
+  verifyBatches(id: string) { return this.req<{ items: VerifyBatch[] }>("GET", `/qr/${id}/verify/batches`); }
+  createVerifyBatch(id: string, b: VerifyBatchInput) { return this.req<VerifyBatch>("POST", `/qr/${id}/verify/batches`, { body: b }); }
+  setVerifyBatchVoided(id: string, batchId: string, voided: boolean) { return this.req<VerifyBatch>("PATCH", `/qr/${id}/verify/batches/${batchId}`, { body: { voided } }); }
+  async verifyLabelsPdf(id: string, batchId: string, o: { part?: number; pins?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/verify/batches/${batchId}/labels.pdf`, { query: { part: o.part ?? 1, pins: o.pins ? "1" : "0" } })).blob(); }
+  async verifySerialsCsv(id: string, batchId: string, pins = false): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/verify/batches/${batchId}/serials.csv`, { query: { pins: pins ? "1" : "0" } })).blob(); }
+  verifySerial(id: string, serial: string) { return this.req<{ serial: VerifySerial; checks: VerifyCheck[] }>("GET", `/qr/${id}/verify/serials/${encodeURIComponent(serial)}`); }
+  setVerifySerialVoided(id: string, serial: string, voided: boolean) { return this.req<{ serial: VerifySerial; checks: VerifyCheck[] }>("PATCH", `/qr/${id}/verify/serials/${encodeURIComponent(serial)}`, { body: { voided } }); }
+  verifyChecks(id: string, q: { result?: VerifyResult | "flagged"; page?: number; pageSize?: number } = {}) { return this.req<Paginated<VerifyCheck>>("GET", `/qr/${id}/verify/checks`, { query: q as Query }); }
+  async verifyChecksCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/verify/checks.csv`)).blob(); }
+  verifyReports(id: string, q: { status?: ReportStatus; page?: number; pageSize?: number } = {}) { return this.req<Paginated<VerifyReport>>("GET", `/qr/${id}/verify/reports`, { query: q as Query }); }
+  setVerifyReportStatus(id: string, reportId: string, status: ReportStatus) { return this.req<VerifyReport>("PATCH", `/qr/${id}/verify/reports/${reportId}`, { body: { status } }); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();
   }
