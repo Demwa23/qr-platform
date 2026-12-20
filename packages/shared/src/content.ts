@@ -3,9 +3,10 @@ import { pollPayload, emptyQuestion } from "./poll.js";
 import { cardFields } from "./card.js";
 
 import { formatKes, payPayload } from "./pay.js";
+import { menuItemCount, menuPayload, newMenuId } from "./menu.js";
 
 /** Every QR content type the platform supports. */
-export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay"] as const;
+export const QR_TYPES = ["url", "text", "email", "phone", "sms", "wifi", "vcard", "geo", "event", "product", "social", "document", "poll", "pay", "menu"] as const;
 export type QrType = (typeof QR_TYPES)[number];
 
 const httpUrl = z
@@ -83,7 +84,7 @@ export const documentPayload = z.object({
 });
 
 /** Types that need a hosted page, so they can only be dynamic codes. */
-export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay"];
+export const DYNAMIC_ONLY_TYPES: readonly QrType[] = ["product", "social", "document", "poll", "pay", "menu"];
 
 export const payloadSchemas = {
   url: urlPayload,
@@ -100,6 +101,7 @@ export const payloadSchemas = {
   document: documentPayload,
   poll: pollPayload,
   pay: payPayload,
+  menu: menuPayload,
 } as const;
 
 export type PayloadFor<T extends QrType> = z.infer<(typeof payloadSchemas)[T]>;
@@ -179,6 +181,7 @@ export function encodeContent(type: QrType, raw: unknown): string {
     case "document":
     case "poll":
     case "pay":
+    case "menu":
       throw new Error(`${QR_TYPE_LABELS[type]} codes are hosted pages and must be dynamic`);
   }
 }
@@ -200,6 +203,7 @@ export function summarizeContent(type: QrType, p: any): string {
     case "document": return p?.title ?? "Document";
     case "poll": return `${p?.title ?? "Poll"} · ${(p?.questions ?? []).length} question${(p?.questions ?? []).length === 1 ? "" : "s"}`;
     case "pay": return `${p?.title ?? "Payment"} · ${p?.amountMode === "fixed" ? formatKes(p?.amount) : "any amount"}`;
+    case "menu": return `${p?.title ?? "Menu"} · ${menuItemCount(p)} dish${menuItemCount(p) === 1 ? "" : "es"}`;
   }
 }
 
@@ -218,6 +222,7 @@ export const QR_TYPE_LABELS: Record<QrType, string> = {
   document: "PDF / document",
   poll: "Poll / feedback",
   pay: "Pay with M-Pesa",
+  menu: "Restaurant menu & ordering",
 };
 
 /** Empty form values for each content type, shared by the web and mobile editors. */
@@ -238,6 +243,9 @@ export const DEFAULT_PAYLOADS: Record<QrType, Record<string, unknown>> = {
     return { title: "", description: "", questions: [emptyQuestion("single")], acceptingResponses: true, oneResponsePerDevice: true, showResultsToParticipants: false, thankYouMessage: "" };
   },
   pay: { accountId: "", title: "", description: "", amountMode: "open", amount: null, minAmount: 1, maxAmount: 250000, askReference: false, referenceLabel: "Order number", referenceRequired: false, acceptingPayments: true, thankYouMessage: "" },
+  get menu() {
+    return { title: "", description: "", sections: [{ id: newMenuId(), name: "Mains", items: [{ id: newMenuId(), name: "", description: "", price: 0, available: true }] }], ordering: "table", tables: [], payment: "none", accountId: null, acceptingOrders: true, footnote: "", thankYouMessage: "" };
+  },
 };
 
 /** Validate with the same schema the API uses; returns field → first message ("_" for object-level errors). */

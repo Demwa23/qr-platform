@@ -18,6 +18,7 @@ import { audit } from "../services/audit.js";
 import { DEVICE_ID_RE, hasResponded, newDeviceId, pollResults, signFormToken, submitPollResponse, verifyFormToken } from "../services/polls.js";
 import { formAnswers, pollFormBody, POLL_CSS, thanksBody, type FormState } from "../services/pollPage.js";
 import { payPage } from "./payPublic.js";
+import { menuPage } from "./menuPublic.js";
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&#39;" })[c]!);
 /** Only http(s) links are ever rendered as hrefs. */
@@ -314,6 +315,8 @@ export async function publicRoutes(app: FastifyInstance) {
         return pollPage(req, reply, code, qr, look);
       case "pay":
         return payPage(reply, code, qr, look);
+      case "menu":
+        return menuPage(req, reply, code, qr, look);
       default:
         return landing(reply, code, qr.type, p, look);
     }

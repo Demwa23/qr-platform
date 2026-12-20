@@ -1,0 +1,51 @@
+# Business tools
+
+Eight QR solutions for everyday business problems, built on the same pieces as polls and Pay codes. Each one is a
+**dynamic QR type** whose payload holds the tool's settings (menu, ticket types, queue settings…). Every plan can
+edit that content after printing, within the tool's own limits; it never counts as "changing the destination".
+
+Shared rules for every tool:
+- **Hosted pages work without JavaScript** on any phone browser: plain HTML forms, meta-refresh for live pages,
+  and the workspace's scan page design and branding.
+- **Public forms are protected** by a signed form token (must be a few seconds old and not stale), a hidden honeypot
+  field, per-IP rate limits, and per-network flood caps. Only HMACs of IPs and device cookies are stored.
+- **Secret links** (order status, tickets, loyalty cards, queue tickets) carry a random token; only its SHA-256 is stored.
+- **Row-level security**: every new table has `org_isolation` plus a restrictive `scope_limit` policy, so branch
+  managers and client users only see data of codes they can see.
+- **Plan limits** are enforced by the API (402) and editable by platform admins. `solutionsExport` turns on CSV
+  export for all of the tools (Starter and above).
+- **M-Pesa** for menus and tickets goes through the workspace's own Daraja app (the same accounts as Pay codes), so
+  money lands in the business's own Till or Paybill. Payments appear in **Payments** alongside Pay-code payments, and
+  count towards `paymentRequestsPerMonth`.
+
+## Restaurant menus and table ordering (type `menu`)
+
+Payload: `{ title, description, sections: [{ id, name, items: [{ id, name, description, price, available }] }], ordering: off | table | pickup, tables: string[], payment: none | optional | required, accountId, acceptingOrders, footnote, thankYouMessage }`.
+Schema and the server-side pricing: `packages/shared/src/menu.ts`.
+
+Guests scan, set quantities, choose their table (pre-filled by table cards, `/r/:code?t=5`) and send the order.
+With M-Pesa on, the STK push for the order total goes to the restaurant's Till or Paybill (reference `Order <n>`);
+the guest's order page follows the kitchen and the payment and refreshes itself. Prices always come from the menu
+on the server; the form only sends quantities.
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | /r/:code | The menu (with quantity boxes when ordering is on). |
+| POST | /r/:code/order | Place an order. 15/min per IP, 12 orders per network in 10 minutes, monthly quota. |
+| GET | /r/:code/order/:orderId?k= | Guest order status. Refreshes every 10 s (4 s while waiting for the M-Pesa PIN). |
+| POST | /r/:code/order/:orderId/pay | Pay, or retry paying, from the status page. |
+| GET | /api/v1/qr/:id/orders | `?open=true` for the kitchen board (oldest first), `status`, `from`, `to`, paging. |
+| GET | /api/v1/qr/:id/orders/summary | Today's orders, sales, paid amount, open orders, month usage. |
+| PATCH | /api/v1/qr/:id/orders/:orderId | `{status}` (new → accepted/preparing → ready → served, or cancelled) or `{paidCash: true}`. Editors and up. Audited. |
+| GET | /api/v1/qr/:id/orders.csv | Needs `solutionsExport`. |
+| GET | /api/v1/qr/:id/menu/table-cards.pdf | One printable card per table, each pre-filling its table. |
+
+Web: Orders tab (today's numbers, kitchen board, history), full-screen kitchen screen at `/codes/:id/kitchen` with a
+beep for new orders. Mobile: menu builder and a live orders list with the same actions.
+
+| Plan | Dishes per menu | Orders per month |
+|---|---|---|
+| Free | 30 | 100 |
+| Starter | 150 | 2,000 |
+| Business | 500 | 20,000 |
+| Enterprise | Unlimited | Unlimited |

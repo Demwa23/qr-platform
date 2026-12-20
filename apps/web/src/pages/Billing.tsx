@@ -127,6 +127,7 @@ export default function Billing() {
             <UsageBar label="Team members" used={u.members} limit={l.teamMembers} />
             <UsageBar label="Product pages" used={u.products ?? 0} limit={l.maxProducts} />
             <UsageBar label="Poll responses" used={u.pollResponsesThisMonth ?? 0} limit={l.pollResponsesPerMonth} />
+            <UsageBar label="Menu orders" used={u.menuOrdersThisMonth ?? 0} limit={l.menuOrdersPerMonth} />
             {l.maxBranches !== 0 && <UsageBar label="Branches" used={u.branches ?? 0} limit={l.maxBranches} />}
             {l.maxClients !== 0 && <UsageBar label="Client accounts" used={u.clients ?? 0} limit={l.maxClients} />}
             {l.apiAccess && <UsageBar label="API requests" used={u.apiRequestsThisMonth ?? 0} limit={l.apiRequestsPerMonth} />}

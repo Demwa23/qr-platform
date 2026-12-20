@@ -2,6 +2,7 @@ import type { QrType } from "./content.js";
 import type { PollResults } from "./poll.js";
 import type { QrStyleInput } from "./style.js";
 import type { PageTemplate } from "./pageTemplates.js";
+import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { PaymentAccount, PaymentAccountInput, ShopPayment, ShopPaymentQuery, ShopPaymentSummary } from "./pay.js";
 import type { AppNotification, Branch, Branding, BulkJob, Campaign, Client, Folder, Invoice, Organization, Paginated, Payment, Plan, Product, QrCode, QrKind, QrStatus, Quote, Role, ScanSummary, Subscription, SupportTicket, Usage, User, BillingInterval, ApiScope, PlanLimits } from "./types.js";
 
@@ -181,6 +182,13 @@ export class QrApi {
   pollResults(id: string) { return this.req<PollResults>("GET", `/qr/${id}/poll/results`); }
   async pollResponsesCsv(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/poll/responses.csv`)).blob(); }
   clearPollResponses(id: string) { return this.req<{ ok: true; deleted: number }>("DELETE", `/qr/${id}/poll/responses`); }
+
+  // ---------- restaurant menus ----------
+  menuOrders(id: string, q: { status?: OrderStatus; open?: boolean; from?: string; to?: string; page?: number; pageSize?: number } = {}) { return this.req<Paginated<MenuOrder>>("GET", `/qr/${id}/orders`, { query: q as Query }); }
+  menuOrderSummary(id: string) { return this.req<MenuOrderSummary>("GET", `/qr/${id}/orders/summary`); }
+  updateMenuOrder(id: string, orderId: string, b: { status?: OrderStatus; paidCash?: true }) { return this.req<MenuOrder>("PATCH", `/qr/${id}/orders/${orderId}`, { body: b }); }
+  async menuOrdersCsv(id: string, q: { from?: string; to?: string } = {}): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/orders.csv`, { query: q })).blob(); }
+  async menuTableCards(id: string): Promise<Blob> { return (await this.raw("GET", `/qr/${id}/menu/table-cards.pdf`)).blob(); }
   async scansCsv(id?: string, q: { days?: number } = {}): Promise<Blob> {
     return (await this.raw("GET", id ? `/qr/${id}/scans.csv` : "/analytics/export.csv", { query: q })).blob();
   }

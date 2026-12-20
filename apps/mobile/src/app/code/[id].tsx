@@ -9,11 +9,12 @@ import { QuestionResult } from "../../components/Poll";
 import { ContentForm, fromApiPayload, toApiPayload } from "../../components/ContentForm";
 import { Studio } from "../../components/Studio";
 import { PaymentRow, PaymentSummaryStats } from "../../components/Payments";
+import { SOLUTION_TABS } from "../../components/solutions";
 import { Badge, Button, Card, Chip, ErrorBox, Input, Loading, QrPreview, s, Stat } from "../../components/ui";
 import { api, errorMessage, useSession } from "../../lib/session";
 import { deviceTz, downloadAndShare, fmtDate, fmtDateTime, slug, statusTone } from "../../lib/util";
 
-type Tab = "responses" | "overview" | "payments" | "content" | "design" | "analytics" | "history";
+type Tab = "responses" | "work" | "overview" | "payments" | "content" | "design" | "analytics" | "history";
 
 export default function CodeDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,10 +24,11 @@ export default function CodeDetail() {
   if (q.isError) return <View style={s.scroll}><ErrorBox message={errorMessage(q.error)} onRetry={() => q.refetch()} /></View>;
   const qr = q.data;
   const isPoll = qr.type === "poll";
-  const tab: Tab = picked ?? (isPoll ? "responses" : "overview");
-  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ["overview", "Overview"],
+  const sol = SOLUTION_TABS[qr.type];
+  const tab: Tab = picked ?? (isPoll ? "responses" : sol ? "work" : "overview");
+  const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ...(sol ? ([["work", sol.tab]] as [Tab, string][]) : []), ["overview", "Overview"],
     ...(qr.type === "pay" ? ([["payments", "Payments"]] as [Tab, string][]) : []),
-    ["content", isPoll ? "Questions" : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
+    ["content", isPoll ? "Questions" : sol ? sol.settings : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
     ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "History"]] as [Tab, string][]) : [])];
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>
@@ -36,6 +38,7 @@ export default function CodeDetail() {
           {tabs.map(([k, l]) => <Chip key={k} label={l} active={tab === k} onPress={() => setTab(k)} />)}
         </ScrollView>
         {tab === "responses" && <ResponsesTab qr={qr} />}
+        {tab === "work" && sol && <sol.Tab qr={qr} />}
         {tab === "overview" && <Overview qr={qr} />}
         {tab === "payments" && <PaymentsTab qr={qr} />}
         {tab === "content" && <ContentTab key={qr.updatedAt} qr={qr} />}
@@ -173,7 +176,7 @@ function ContentTab({ qr }: { qr: QrCode }) {
         <Text style={s.label}>Name</Text>
         <Input value={name} onChangeText={setName} accessibilityLabel="Code name" style={{ marginBottom: 12 }} />
         <ContentForm type={qr.type} value={value} onChange={setValue} errors={errors} showErrors={show} />
-        <Button title={qr.type === "poll" ? "Save poll" : qr.kind === "dynamic" ? "Update destination" : "Save content"} onPress={submit} loading={save.isPending} />
+        <Button title={qr.type === "poll" ? "Save poll" : SOLUTION_TABS[qr.type] ? "Save" : qr.kind === "dynamic" ? "Update destination" : "Save content"} onPress={submit} loading={save.isPending} />
       </Card>
     </>
   );

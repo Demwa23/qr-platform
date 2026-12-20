@@ -7,6 +7,7 @@ import { randomShortCode } from "../security.js";
 import { audit } from "./audit.js";
 import { assertCanCreateQr, assertFeature, getOrgPlan } from "./plans.js";
 import { assertPollFitsPlan } from "./polls.js";
+import { assertSolutionPayload, SOLUTION_TYPES } from "./solutions.js";
 import { assertPayAccount } from "./shopPayments.js";
 
 export const shortUrl = (code: string) => `${config.SHORT_URL_BASE.replace(/\/$/, "")}/${code}`;
@@ -183,6 +184,7 @@ export async function createQr(
   const productId = await assertContentRefs(db, orgId, input.type, payload);
   if (input.type === "poll") await assertPollFitsPlan(db, orgId, payload);
   if (input.type === "pay") await assertPayAccount(db, orgId, payload);
+  if (SOLUTION_TYPES.includes(input.type)) await assertSolutionPayload(db, orgId, input.type, payload);
   if (!opts.skipLimitCheck) await assertCanCreateQr(db, orgId, input.kind);
   // Static codes must fit in a QR image; check now rather than at download time.
   if (input.kind === "static") {
@@ -238,6 +240,7 @@ export async function updateQr(db: Db, orgId: string, actor: { userId: string | 
     newPayload = validatePayload(cur.type, input.payload);
     // A poll's questions are its content, not a destination: every plan can edit them (within its poll limits).
     if (cur.type === "poll") await assertPollFitsPlan(db, orgId, newPayload);
+    else if (SOLUTION_TYPES.includes(cur.type)) await assertSolutionPayload(db, orgId, cur.type, newPayload);
     else if (cur.type === "pay") {
       // A Pay code's amount and wording are shop settings every plan can change; the receiving account is its destination.
       await assertPayAccount(db, orgId, newPayload);

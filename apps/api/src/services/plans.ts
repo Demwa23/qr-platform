@@ -82,7 +82,8 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
        (SELECT coalesce(sum(requests),0) FROM api_usage WHERE org_id=$1 AND day >= date_trunc('month', now())::date) AS api_requests,
        (SELECT count(*) FROM poll_responses WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS poll_responses,
        (SELECT count(*) FROM shop_payments WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS payment_requests,
-       (SELECT count(*) FROM payment_accounts WHERE org_id=$1) AS payment_accounts`,
+       (SELECT count(*) FROM payment_accounts WHERE org_id=$1) AS payment_accounts,
+       (SELECT count(*) FROM menu_orders WHERE org_id=$1 AND created_at >= date_trunc('month', now())) AS menu_orders`,
     [orgId],
   );
   return {
@@ -90,6 +91,7 @@ export async function getUsage(db: Db, orgId: string): Promise<Usage> {
     products: r.products, branches: r.branches, clients: r.clients, apiRequestsThisMonth: r.api_requests,
     pollResponsesThisMonth: r.poll_responses,
     paymentRequestsThisMonth: r.payment_requests, paymentAccounts: r.payment_accounts,
+    menuOrdersThisMonth: r.menu_orders,
   };
 }
 

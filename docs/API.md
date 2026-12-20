@@ -121,6 +121,9 @@ A poll is a dynamic code whose payload holds the questions: `{ title, descriptio
 | POST | /webhooks/stripe | Stripe signature verified |
 | POST | /webhooks/mpesa/:secret | Daraja callback; confirmed with an STK Query |
 
+## Business tools
+Restaurant menus with ordering, reviews, loyalty cards, product verification, staff attendance, event tickets, stock tracking and queues each have their own endpoints. See [SOLUTIONS.md](SOLUTIONS.md).
+
 ## Shop payments (Pay codes)
 A `pay` QR code (dynamic only) opens a payment page: the customer enters an amount (or sees a fixed one) and their phone number, and approves an M-Pesa STK push to the workspace's own Till or Paybill. Payload: `{accountId, title, description?, amountMode: "open"|"fixed", amount?, minAmount?, maxAmount?, askReference?, referenceLabel?, referenceRequired?, acceptingPayments?, thankYouMessage?}`.
 
