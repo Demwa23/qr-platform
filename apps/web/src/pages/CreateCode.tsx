@@ -28,6 +28,21 @@ const DESCRIPTIONS: Record<QrType, string> = {
   review: "Customer ratings and complaints, with alerts",
 };
 
+/** URL codes call the two kinds "tracked link" and "direct link", which says plainly what a scan does. */
+export function kindLabel(type: QrType, k: QrKind) {
+  if (type === "url") return k === "dynamic" ? "Tracked link" : "Direct link";
+  return k === "dynamic" ? "Dynamic" : "Static";
+}
+
+export function kindDescription(type: QrType, k: QrKind) {
+  if (type === "url") {
+    return k === "dynamic"
+      ? "Scans open your website instantly through a short link, so you can count scans and change the website after printing."
+      : "The code holds your website address itself. Phones open it with nothing in between, but scans aren't tracked and the link can't be changed.";
+  }
+  return k === "dynamic" ? "Editable after printing, with scan analytics. Uses a short link." : "Content is encoded directly. Can't be changed or tracked.";
+}
+
 export default function CreateCode() {
   const s = useSession();
   const nav = useNavigate();
@@ -121,10 +136,15 @@ export default function CreateCode() {
                     {(["dynamic", "static"] as const).map((k) => (
                       <label key={k} className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${kind === k ? "border-blue-600 bg-blue-50" : "border-slate-200"} ${k === "static" && dynamicOnly ? "opacity-50" : ""}`}>
                         <input type="radio" name="kind" checked={kind === k} disabled={k === "static" && dynamicOnly} onChange={() => setKind(k)} className="mt-1" />
-                        <span className="text-sm"><b className="capitalize">{k}</b><br /><span className="text-slate-600">{k === "dynamic" ? "Editable after printing, with scan analytics. Uses a short link." : "Content is encoded directly. Can't be changed or tracked."}</span></span>
+                        <span className="text-sm"><b>{kindLabel(type, k)}</b><br /><span className="text-slate-600">{kindDescription(type, k)}</span></span>
                       </label>
                     ))}
                   </div>
+                  {type === "url" && kind === "static" && (
+                    <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+                      Direct links skip QR Nexus completely. You give up scan counts and analytics, and you can't change the website after printing: a new link means printing a new code.
+                    </p>
+                  )}
                 </Field>
                 {kind === "dynamic" && hasScanPage(type) && (
                   <Field label="Scan page design" hint="What people see after scanning. Change it any time.">

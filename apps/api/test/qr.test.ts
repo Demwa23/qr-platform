@@ -77,6 +77,9 @@ describe("QR codes", () => {
     let r = await app.inject({ method: "GET", url: `/r/${qr.shortCode}` });
     expect(r.statusCode).toBe(302);
     expect(r.headers.location).toBe("https://one.example.com/");
+    // Straight to the destination: no page, logo or splash screen in between.
+    expect(r.body).toBe("");
+    expect(r.headers["cache-control"]).toBe("no-store");
 
     const upd = await api(u, "PATCH", `/qr/${qr.id}`, { payload: { url: "https://two.example.com/new" } });
     expect(upd.statusCode).toBe(200);
@@ -88,6 +91,15 @@ describe("QR codes", () => {
     expect(hist).toHaveLength(2);
     expect(hist[0].newPayload.url).toBe("https://two.example.com/new");
     expect(hist[0].oldPayload.url).toBe("https://one.example.com/");
+  });
+
+  it("a direct (static) link encodes the destination itself, so scans never touch the platform", async () => {
+    const u = await registerUser();
+    const qr = (await api(u, "POST", "/qr", { name: "Direct", type: "url", kind: "static", payload: { url: "https://shop.example.com/sale" } })).json();
+    expect(qr.shortCode).toBeNull();
+    expect(qr.encodedContent).toBe("https://shop.example.com/sale");
+    const png = await api(u, "GET", `/qr/${qr.id}/download?format=png`);
+    expect(decodePng(png.rawPayload)).toBe("https://shop.example.com/sale");
   });
 
   it("paused, archived and expired dynamic codes stop redirecting", async () => {

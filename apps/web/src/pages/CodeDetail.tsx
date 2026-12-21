@@ -70,7 +70,7 @@ function Header({ qr }: { qr: QrCode }) {
     <>
       <PageHeader
         title={qr.name}
-        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={qr.kind === "dynamic" ? "violet" : "slate"}>{qr.kind}</Badge><Badge>{QR_TYPE_LABELS[qr.type]}</Badge>
+        subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={qr.kind === "dynamic" ? "violet" : "slate"}>{qr.type === "url" ? (qr.kind === "dynamic" ? "tracked link" : "direct link") : qr.kind}</Badge><Badge>{QR_TYPE_LABELS[qr.type]}</Badge>
           <Badge tone={blocked ? "red" : qr.status === "active" ? "green" : "amber"}>{blocked ? "blocked" : qr.status}</Badge> <span>Created {fmtDateTime(qr.createdAt)}</span></span>}
         actions={<>
           <Link to="/codes"><Button variant="ghost">← All codes</Button></Link>
