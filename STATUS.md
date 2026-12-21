@@ -38,15 +38,15 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 | Mobile app: rebrand, product/social/document codes, annual billing with quotes and promos, downgrades, cancel/resume, auto-renew, invoice PDFs | Type check, lint, unit tests, e2e of the app's web build |
 | Pay codes: shops take M-Pesa payments by QR into their own Till or Paybill (per-workspace Daraja keys encrypted at rest, STK push, callbacks confirmed by STK Query, payments dashboard, CSV, plan limits, web and mobile) | `shop-payments.test.ts` (22 tests), `pay.test.ts`, e2e `pay.spec.ts` |
 | Eight business tools (docs/SOLUTIONS.md): restaurant menus with table ordering and M-Pesa, reviews and complaints, loyalty stamp cards, anti-counterfeit verification, staff attendance, event tickets with M-Pesa and gate check-in, asset and stock tracking, queue tickets with SMS; web and mobile screens, plan limits, CSV export | `menus`, `reviews`, `loyalty`, `verify`, `attendance`, `tickets`, `inventory`, `queue` API tests; shared unit tests; e2e `queue.spec.ts` |
-| Barcodes (docs/BARCODES.md): Code 128, EAN-13, UPC-A, Code 39, ITF-14 with GS1 check digits; single, Excel/CSV import with preview, numbered batches, barcodes for stock items; PDF labels on 6 A4 sheet sizes and 5 thermal roll sizes, PNG, SVG, ZIP; link to stock items so a scan in the app or web Scanner receives, issues or counts stock; GS1 Kenya guidance; plan limits; web and mobile | `barcodes.test.ts` (every type rendered to PNG and to PDF labels, rasterised and decoded with zxing), `barcode.test.ts` (shared), mobile unit test, e2e `barcodes.spec.ts` |
+| Barcodes (docs/BARCODES.md): Code 128, EAN-13, UPC-A, Code 39, ITF-14 with GS1 check digits; single, Excel/CSV import with preview, numbered batches, barcodes for stock items; PDF labels on 6 A4 sheet sizes and 5 thermal roll sizes plus custom label and roll sizes (any width, height, labels across, gaps, margins, paper) saved per workspace, PNG, SVG, ZIP; link to stock items so a scan in the app or web Scanner receives, issues or counts stock; GS1 Kenya guidance; plan limits; web and mobile | `barcodes.test.ts` (every type rendered to PNG and to PDF labels, rasterised and decoded with zxing), `barcode.test.ts` (shared), mobile unit test, e2e `barcodes.spec.ts` |
 | Docker image and Compose stack | Rebuilt and booted on 2026-12-19: migrations 001–004 applied, health ok, pricing page and robots served, sign-up, dynamic redirect, 402 gating and annual quote checked, worker running |
 
 ## Test results (latest run)
 
 | Suite | Result |
 |---|---|
-| Shared package (vitest) | 53 / 53 passed (2026-12-20) |
-| API integration against PostgreSQL 16 (vitest) | 157 / 157 passed, in 27 files (2026-12-20) |
+| Shared package (vitest) | 54 / 54 passed (2026-12-21) |
+| API integration against PostgreSQL 16 (vitest) | 158 / 158 passed, in 27 files (2026-12-21) |
 | Mobile unit (vitest) | 8 / 8 passed |
 | Type check: shared, API, web, mobile | 0 errors |
 | Mobile lint (`expo lint`) | 0 problems |

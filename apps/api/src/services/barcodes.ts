@@ -1,8 +1,8 @@
 import archiver from "archiver";
 import PDFDocument from "pdfkit";
 import {
-  barcodeLayout, checkBarcode, DEFAULT_BAR_HEIGHT, guessSymbology, LABEL_LAYOUTS, renderBarcodeSvg, scanCandidates, SYMBOLOGIES, SYMBOLOGY_INFO,
-  type Barcode, type BarcodeImportResult, type BarcodeLookup, type BarcodeSummary, type LabelLayout, type LinkableItem, type Symbology,
+  barcodeLayout, checkBarcode, customLayoutInput, DEFAULT_BAR_HEIGHT, guessSymbology, LABEL_LAYOUTS, labelPadding, renderBarcodeSvg, resolveCustomLayout, scanCandidates, SYMBOLOGIES, SYMBOLOGY_INFO,
+  type Barcode, type BarcodeImportResult, type BarcodeLookup, type BarcodeSummary, type CustomLayoutInput, type LabelLayout, type LinkableItem, type SavedLabelLayout, type Symbology,
 } from "@qr/shared";
 import { many, one, type Db } from "../db.js";
 import { badRequest, conflict, notFound } from "../errors.js";
@@ -374,12 +374,80 @@ function fitText(doc: PDFKit.PDFDocument, text: string, width: number, size: num
   return s;
 }
 
-export interface LabelOptions { layout: string; copies: number; skip: number; showName: boolean; showExtra: boolean; showText: boolean; outline: boolean }
+// ---------------------------------------------------------------------------------------------------------------
+// Label sizes saved by the workspace
+
+const MAX_SAVED_LAYOUTS = 50;
+
+function mapSaved(r: any): SavedLabelLayout {
+  const input = { ...customLayoutInput.parse(r.spec), name: r.name };
+  const res = resolveCustomLayout(input, r.id);
+  // Specs are checked on save. If the rules ever tighten, the size is still listed (so it can be fixed or deleted)
+  // and printing with it reports the problem.
+  const layout: LabelLayout = "layout" in res ? res.layout : {
+    id: r.id, name: r.name, kind: input.kind, pageW: input.pageW ?? input.labelW, pageH: input.pageH ?? input.labelH, cols: input.cols, rows: input.rows,
+    labelW: input.labelW, labelH: input.labelH, marginTop: input.marginTop, marginLeft: input.marginLeft, gapX: input.gapX, gapY: input.gapY, hint: res.error, padding: input.padding, custom: true,
+  };
+  return { ...layout, name: r.name, input, createdAt: iso(r.created_at) };
+}
+
+export async function listSavedLayouts(db: Db, orgId: string): Promise<SavedLabelLayout[]> {
+  return (await many(db, `SELECT * FROM label_layouts WHERE org_id=$1 ORDER BY lower(name)`, [orgId])).map(mapSaved);
+}
+
+function checkedLayout(input: CustomLayoutInput, id?: string) {
+  const c = customLayoutInput.parse(input);
+  const res = resolveCustomLayout(c, id);
+  if ("error" in res) throw badRequest(res.error);
+  return { c, layout: res.layout };
+}
+
+export async function saveLayout(db: Db, ctx: OrgCtx, input: CustomLayoutInput, id?: string): Promise<SavedLabelLayout> {
+  const { c, layout } = checkedLayout(input);
+  const name = (c.name || layout.name).slice(0, 60);
+  const { name: _n, ...spec } = c;
+  if (id) {
+    const r = await one(db, `UPDATE label_layouts SET name=$3, spec=$4 WHERE id=$1 AND org_id=$2 RETURNING *`, [id, ctx.orgId, name, spec]).catch(dupe);
+    if (!r) throw notFound("Label size");
+    return mapSaved(r);
+  }
+  const n = (await one(db, `SELECT count(*)::int AS n FROM label_layouts WHERE org_id=$1`, [ctx.orgId]))!.n;
+  if (n >= MAX_SAVED_LAYOUTS) throw badRequest(`A workspace can save up to ${MAX_SAVED_LAYOUTS} label sizes. Delete one you no longer use.`);
+  const r = await one(db, `INSERT INTO label_layouts (org_id, name, spec, created_by) VALUES ($1,$2,$3,$4) RETURNING *`, [ctx.orgId, name, spec, ctx.userId]).catch(dupe);
+  return mapSaved(r);
+}
+function dupe(e: any): never {
+  if (e?.code === "23505") throw conflict("A label size with that name already exists. Choose another name.");
+  throw e;
+}
+
+export async function deleteLayout(db: Db, orgId: string, id: string) {
+  const r = await db.query(`DELETE FROM label_layouts WHERE id=$1 AND org_id=$2`, [id, orgId]);
+  if (!r.rowCount) throw notFound("Label size");
+}
+
+/** The layout a print request asks for: a built-in size, a saved one, or a one-off custom size. */
+export async function resolveLayout(db: Db, orgId: string, layoutId: string, custom?: CustomLayoutInput): Promise<LabelLayout> {
+  if (layoutId === "custom") {
+    if (!custom) throw badRequest("Enter the label size");
+    return checkedLayout(custom, "custom").layout;
+  }
+  const preset = LABEL_LAYOUTS.find((l) => l.id === layoutId);
+  if (preset) return preset;
+  if (/^[0-9a-f-]{36}$/i.test(layoutId)) {
+    const r = await one(db, `SELECT * FROM label_layouts WHERE id=$1 AND org_id=$2`, [layoutId, orgId]);
+    if (r) {
+      const s = mapSaved(r);
+      return checkedLayout(s.input, s.id).layout;
+    }
+  }
+  throw badRequest("Choose a label size");
+}
+
+export interface LabelOptions { copies: number; skip: number; showName: boolean; showExtra: boolean; showText: boolean; outline: boolean }
 
 /** A printable PDF of labels in the chosen sheet or roll size, at 100% scale. */
-export async function renderLabelsPdf(list: Barcode[], o: LabelOptions): Promise<Buffer> {
-  const L: LabelLayout | undefined = LABEL_LAYOUTS.find((l) => l.id === o.layout);
-  if (!L) throw badRequest("Choose a label size");
+export async function renderLabelsPdf(list: Barcode[], o: LabelOptions, L: LabelLayout): Promise<Buffer> {
   const labels: Barcode[] = [];
   for (const b of list) for (let k = 0; k < o.copies; k++) labels.push(b);
   if (labels.length > 20000) throw badRequest("That is more than 20,000 labels. Print fewer copies or fewer barcodes at a time.");
@@ -395,7 +463,7 @@ export async function renderLabelsPdf(list: Barcode[], o: LabelOptions): Promise
     const y = (L.marginTop + row * (L.labelH + L.gapY)) * MM;
     const w = L.labelW * MM, h = L.labelH * MM;
     if (o.outline) doc.save().lineWidth(0.3).strokeColor("#bbbbbb").dash(2, { space: 2 }).rect(x, y, w, h).stroke().undash().restore();
-    const pad = Math.min(2.5, L.labelW * 0.06) * MM;
+    const pad = labelPadding(L) * MM;
     let top = y + pad, bottom = y + h - pad;
     const inner = w - pad * 2;
     const nameSize = Math.max(5, Math.min(11, h / 7));

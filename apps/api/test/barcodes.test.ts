@@ -255,3 +255,61 @@ describe("barcodes", () => {
     expect((await api(other, "GET", "/barcodes/lookup?code=6161234500019")).json().item).toBeNull();
   });
 });
+
+describe("custom label sizes", () => {
+  it("prints on any roll or sheet size, saves sizes per workspace, and refuses sizes that don't fit", async () => {
+    const u = await registerUser({ plan: "business" });
+    const ids: string[] = [];
+    for (const [symbology, value] of [["ean13", "4006381333931"], ["code128", "BIN-A-07"], ["code128", "BIN-A-08"]] as const) {
+      ids.push((await api(u, "POST", "/barcodes", { symbology, value, name: "Shelf A" })).json().id);
+    }
+    // A one-off 3-across roll (3 × 32 × 25 mm on a 103 mm liner): one row of three labels per page.
+    const roll = { kind: "roll", labelW: 32, labelH: 25, cols: 3, gapX: 2, marginLeft: 1.5 };
+    const r = await api(u, "POST", "/barcodes/labels.pdf", { ids, layout: "custom", custom: roll, copies: 2 });
+    expect(r.statusCode, r.body.slice(0, 200)).toBe(200);
+    expect(r.headers["content-disposition"]).toContain("barcode-labels-32x25mm.pdf");
+    const raw = r.rawPayload.toString("latin1");
+    expect((raw.match(/\/Type \/Page\b/g) ?? []).length).toBe(2); // 6 labels, 3 per row
+    // 103 × 25 mm page = 291.97 × 70.87 pt.
+    expect(raw).toMatch(/\/MediaBox \[0 0 291\.9\d+ 70\.8\d+\]/);
+
+    // Validation without saving.
+    expect((await api(u, "POST", "/barcodes/layouts/check", roll)).json()).toMatchObject({ ok: true, layout: { pageW: 103, pageH: 25 } });
+    expect((await api(u, "POST", "/barcodes/layouts/check", { kind: "sheet", labelW: 70, labelH: 40, cols: 3, rows: 8 })).json()).toMatchObject({ ok: false, error: expect.stringContaining("297 mm tall") });
+    expect((await api(u, "POST", "/barcodes/labels.pdf", { ids, layout: "custom", custom: { kind: "sheet", labelW: 80, labelH: 30, cols: 3, rows: 2 } })).statusCode).toBe(400);
+    expect((await api(u, "POST", "/barcodes/labels.pdf", { ids, layout: "custom" })).json().message).toBe("Enter the label size");
+
+    // Save sizes; the workspace's sizes come back with the built-in ones.
+    const saved = await api(u, "POST", "/barcodes/layouts", { ...roll, name: "Xprinter 3-up" });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const sheet = (await api(u, "POST", "/barcodes/layouts", { kind: "sheet", pageW: 215.9, pageH: 279.4, labelW: 66.7, labelH: 25.4, cols: 3, rows: 10, marginTop: 12.7, marginLeft: 4.8, gapX: 3.2 })).json();
+    expect(sheet.name).toBe("Sheet of 30 labels (66.7 × 25.4 mm)");
+    expect((await api(u, "POST", "/barcodes/layouts", { ...roll, name: "xprinter 3-UP" })).statusCode).toBe(409);
+    const list = (await api(u, "GET", "/barcodes/layouts")).json();
+    expect(list.layouts.length).toBeGreaterThanOrEqual(11);
+    expect(list.saved.map((l: any) => l.name)).toEqual(["Sheet of 30 labels (66.7 × 25.4 mm)", "Xprinter 3-up"]);
+    expect(list.saved[1]).toMatchObject({ custom: true, kind: "roll", pageW: 103, input: { labelW: 32, cols: 3 } });
+
+    // Print with a saved size, then edit it.
+    const id = saved.json().id;
+    expect((await api(u, "POST", "/barcodes/labels.pdf", { ids, layout: id })).statusCode).toBe(200);
+    const big = await api(u, "PUT", `/barcodes/layouts/${id}`, { kind: "roll", labelW: 60, labelH: 40, name: "Xprinter 60x40", padding: 1 });
+    expect(big.json()).toMatchObject({ name: "Xprinter 60x40", pageW: 60, pageH: 40, padding: 1 });
+    if (hasPdftoppm) {
+      const one = await api(u, "POST", "/barcodes/labels.pdf", { ids: [ids[0]], layout: id });
+      expect(decodeBarcodePng(pdfPagePng(one.rawPayload))?.text).toBe("4006381333931");
+      const multi = await api(u, "POST", "/barcodes/labels.pdf", { ids: [ids[1]], layout: "custom", custom: { kind: "roll", labelW: 50, labelH: 30, cols: 2, gapX: 3 } });
+      expect(decodeBarcodePng(pdfPagePng(multi.rawPayload))?.text).toBe("BIN-A-07");
+    }
+
+    // Other workspaces can't see or use them.
+    const other = await registerUser({ plan: "business" });
+    expect((await api(other, "GET", "/barcodes/layouts")).json().saved).toEqual([]);
+    const otherId = (await api(other, "POST", "/barcodes", { symbology: "code128", value: "X1" })).json().id;
+    expect((await api(other, "POST", "/barcodes/labels.pdf", { ids: [otherId], layout: id })).statusCode).toBe(400);
+    expect((await api(other, "DELETE", `/barcodes/layouts/${id}`)).statusCode).toBe(404);
+
+    expect((await api(u, "DELETE", `/barcodes/layouts/${id}`)).statusCode).toBe(200);
+    expect((await api(u, "GET", "/barcodes/layouts")).json().saved).toHaveLength(1);
+  });
+});

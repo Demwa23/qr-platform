@@ -132,3 +132,20 @@ describe("sequences, scans and labels", () => {
     expect(labelFit(tiny, "code128", "A-VERY-LONG-PACKING-SHEET-REFERENCE-2026").ok).toBe(false);
   });
 });
+
+describe("custom label sizes", () => {
+  it("builds roll layouts (including several labels across) and checks sheets fit the paper", async () => {
+    const { customLayoutInput, resolveCustomLayout, labelPadding } = await import("./barcode.js");
+    const make = (o: object) => resolveCustomLayout(customLayoutInput.parse(o));
+    const roll = make({ kind: "roll", labelW: 32, labelH: 25, cols: 3, gapX: 2, marginLeft: 1.5 });
+    expect(roll).toMatchObject({ layout: { kind: "roll", pageW: 103, pageH: 25, cols: 3, rows: 1, name: "Roll 32 × 25 mm, 3 across", custom: true } });
+    const sheet = make({ kind: "sheet", pageW: 210, pageH: 297, labelW: 48.5, labelH: 25.4, cols: 4, rows: 10, marginTop: 21.5, marginLeft: 8, gapX: 0, name: "Shop sheet" });
+    expect(sheet).toMatchObject({ layout: { name: "Shop sheet", pageW: 210, cols: 4, rows: 10 } });
+    expect(make({ kind: "sheet", labelW: 70, labelH: 40, cols: 3, rows: 8 })).toEqual({ error: expect.stringContaining("320 mm down but the page is 297 mm") });
+    expect(make({ kind: "sheet", labelW: 80, labelH: 30, cols: 3, rows: 2 })).toEqual({ error: expect.stringContaining("240 mm across") });
+    expect(make({ kind: "roll", labelW: 20, labelH: 10, padding: 6 })).toEqual({ error: expect.stringContaining("padding") });
+    expect(() => customLayoutInput.parse({ kind: "roll", labelW: 2, labelH: 10 })).toThrow();
+    expect(labelPadding({ labelW: 30 })).toBeCloseTo(1.8);
+    expect(labelPadding({ labelW: 30, padding: 0.5 })).toBe(0.5);
+  });
+});

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  barcodeInput, barcodeSequenceInput, checkBarcode, LABEL_LAYOUTS, labelPrintInput, movementInput, sequenceValues, SYMBOLOGIES, type Symbology,
+  barcodeInput, barcodeSequenceInput, checkBarcode, customLayoutInput, LABEL_LAYOUTS, resolveCustomLayout, labelPrintInput, movementInput, sequenceValues, SYMBOLOGIES, type Symbology,
 } from "@qr/shared";
 import { requireOrg } from "../lib/context.js";
 import { idParam, parse } from "../lib/validate.js";
@@ -15,7 +15,7 @@ import { getTypedQr } from "../services/toolkit.js";
 import { applyMovement } from "../services/inventory.js";
 import {
   barcodeFileName, barcodeIds, barcodePngFile, barcodesByIds, barcodesCsv, barcodesForItems, barcodeSummary, barcodesZip, barcodeSvgFile, createBarcode,
-  deleteBarcodes, getBarcode, importBarcodes, linkableItems, listBarcodes, lookupCode, renderLabelsPdf, saveValues, updateBarcode,
+  deleteBarcodes, deleteLayout, getBarcode, listSavedLayouts, resolveLayout, saveLayout, importBarcodes, linkableItems, listBarcodes, lookupCode, renderLabelsPdf, saveValues, updateBarcode,
   type BarcodeQuery,
 } from "../services/barcodes.js";
 
@@ -56,7 +56,43 @@ export async function barcodeRoutes(app: FastifyInstance) {
     return ctx.tx((db) => barcodeSummary(db, ctx.orgId));
   });
 
-  app.get("/barcodes/layouts", async () => ({ layouts: LABEL_LAYOUTS }));
+  /** Built-in label sizes plus the workspace's own. */
+  app.get("/barcodes/layouts", async (req) => {
+    const ctx = await requireOrg(req, "qr:read");
+    return { layouts: LABEL_LAYOUTS, saved: await ctx.tx((db) => listSavedLayouts(db, ctx.orgId)) };
+  });
+
+  /** Check a custom size without saving it (returns the resolved layout or the reason it can't print). */
+  app.post("/barcodes/layouts/check", async (req) => {
+    await requireOrg(req, "qr:read");
+    const r = resolveCustomLayout(parse(customLayoutInput, req.body));
+    return "error" in r ? { ok: false, error: r.error } : { ok: true, layout: r.layout };
+  });
+
+  app.post("/barcodes/layouts", async (req, reply) => {
+    const ctx = await requireOrg(req, "qr:write");
+    const b = parse(customLayoutInput, req.body);
+    const saved = await ctx.tx(async (db) => {
+      const r = await saveLayout(db, ctx, b);
+      await audit(db, { orgId: ctx.orgId, actorUserId: ctx.userId, action: "barcode.layout_saved", targetType: "label_layout", targetId: r.id, meta: { name: r.name }, ip: ctx.ip });
+      return r;
+    });
+    return reply.code(201).send(saved);
+  });
+
+  app.put("/barcodes/layouts/:id", async (req) => {
+    const ctx = await requireOrg(req, "qr:write");
+    const { id } = parse(idParam, req.params);
+    const b = parse(customLayoutInput, req.body);
+    return ctx.tx((db) => saveLayout(db, ctx, b, id));
+  });
+
+  app.delete("/barcodes/layouts/:id", async (req) => {
+    const ctx = await requireOrg(req, "qr:write");
+    const { id } = parse(idParam, req.params);
+    await ctx.tx((db) => deleteLayout(db, ctx.orgId, id));
+    return { ok: true };
+  });
 
   /** Check a value without saving it (also returns the value with its check digit). */
   app.post("/barcodes/check", async (req) => {
@@ -210,9 +246,11 @@ export async function barcodeRoutes(app: FastifyInstance) {
   app.post("/barcodes/labels.pdf", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
     const ctx = await requireOrg(req, "qr:read");
     const b = parse(labelPrintInput.extend(selection.shape), req.body);
+    const layout = await ctx.tx((db) => resolveLayout(db, ctx.orgId, b.layout, b.custom));
     const list = await selected(ctx, b);
-    const pdf = await renderLabelsPdf(list, b);
-    return reply.type("application/pdf").header("Content-Disposition", `attachment; filename="barcode-labels-${b.layout}.pdf"`).send(pdf);
+    const pdf = await renderLabelsPdf(list, b, layout);
+    const file = layout.custom ? `${layout.labelW}x${layout.labelH}mm` : layout.id;
+    return reply.type("application/pdf").header("Content-Disposition", `attachment; filename="barcode-labels-${file}.pdf"`).send(pdf);
   });
 
   app.post("/barcodes/download.zip", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req, reply) => {

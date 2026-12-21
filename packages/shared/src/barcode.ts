@@ -428,6 +428,10 @@ export interface LabelLayout {
   gapY: number;
   /** Matching products people can buy, to help pick the right one. */
   hint: string;
+  /** Blank space inside each label, in mm (default: worked out from the label size). */
+  padding?: number;
+  /** Saved by the workspace (not one of the built-in sizes). */
+  custom?: boolean;
 }
 
 const sheet = (id: string, name: string, cols: number, rows: number, labelW: number, labelH: number, marginTop: number, marginLeft: number, gapX: number, hint: string): LabelLayout =>
@@ -449,12 +453,89 @@ export const LABEL_LAYOUTS: LabelLayout[] = [
   roll(100, 150, "Thermal printers: shipping and packing labels (4 × 6 in)"),
 ];
 
+/** Paper sizes for custom sheets, in mm. */
+export const PAGE_SIZES = [
+  { id: "a4", name: "A4 (210 × 297 mm)", w: 210, h: 297 },
+  { id: "letter", name: "US Letter (216 × 279 mm)", w: 215.9, h: 279.4 },
+  { id: "a5", name: "A5 (148 × 210 mm)", w: 148, h: 210 },
+  { id: "a3", name: "A3 (297 × 420 mm)", w: 297, h: 420 },
+] as const;
+
+const mm = (min: number, max: number) => z.number().min(min).max(max);
+
+/**
+ * A label size of the workspace's own: any sheet of labels, or any roll for a thermal barcode printer (including
+ * rolls with 2 or 3 labels across). All sizes in mm.
+ */
+export const customLayoutInput = z.object({
+  name: z.string().trim().max(60).optional().default(""),
+  kind: z.enum(["sheet", "roll"]),
+  labelW: mm(10, 300),
+  labelH: mm(5, 300),
+  /** Labels across (sheets and multi-label rolls). */
+  cols: z.number().int().min(1).max(12).optional().default(1),
+  /** Labels down a sheet (rolls print one row per page). */
+  rows: z.number().int().min(1).max(40).optional().default(1),
+  /** Sheet paper size; ignored for rolls, where the page is the row of labels. */
+  pageW: mm(30, 500).optional(),
+  pageH: mm(30, 1000).optional(),
+  /** Sheet: space above the first row. Roll: not used. */
+  marginTop: mm(0, 100).optional().default(0),
+  /** Space left of the first label (sheets) or the liner edge (rolls). */
+  marginLeft: mm(0, 100).optional().default(0),
+  gapX: mm(0, 50).optional().default(0),
+  gapY: mm(0, 50).optional().default(0),
+  padding: mm(0, 20).optional(),
+});
+export type CustomLayoutInput = z.input<typeof customLayoutInput>;
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Turn a custom size into a layout, or explain why it can't print. */
+export function resolveCustomLayout(c: z.output<typeof customLayoutInput>, id = "custom"): { layout: LabelLayout } | { error: string } {
+  const across = c.cols;
+  const rowW = c.marginLeft * 2 + across * c.labelW + (across - 1) * c.gapX;
+  let pageW: number, pageH: number, rows: number, marginTop: number;
+  if (c.kind === "roll") {
+    pageW = rowW;
+    pageH = c.labelH;
+    rows = 1;
+    marginTop = 0;
+    if (pageW > 500) return { error: `That roll is ${r2(pageW)} mm wide. Rolls up to 500 mm are supported.` };
+  } else {
+    pageW = c.pageW ?? 210;
+    pageH = c.pageH ?? 297;
+    rows = c.rows;
+    marginTop = c.marginTop;
+    const usedW = c.marginLeft + across * c.labelW + (across - 1) * c.gapX;
+    const usedH = marginTop + rows * c.labelH + (rows - 1) * c.gapY;
+    if (usedW > pageW + 0.5) return { error: `The labels need ${r2(usedW)} mm across but the page is ${r2(pageW)} mm wide. Reduce the labels across, the label width, the gaps or the left margin.` };
+    if (usedH > pageH + 0.5) return { error: `The labels need ${r2(usedH)} mm down but the page is ${r2(pageH)} mm tall. Reduce the rows, the label height, the gaps or the top margin.` };
+  }
+  const pad = c.padding;
+  if (pad !== undefined && (pad * 2 >= c.labelW || pad * 2 >= c.labelH)) return { error: "The padding leaves no room for the barcode. Make it smaller." };
+  const size = `${r2(c.labelW)} × ${r2(c.labelH)} mm`;
+  const name = c.name || (c.kind === "roll" ? `Roll ${size}${across > 1 ? `, ${across} across` : ""}` : `Sheet of ${across * rows} labels (${size})`);
+  return {
+    layout: {
+      id, name, kind: c.kind, pageW: r2(pageW), pageH: r2(pageH), cols: across, rows, labelW: c.labelW, labelH: c.labelH,
+      marginTop, marginLeft: c.marginLeft, gapX: c.gapX, gapY: c.kind === "roll" ? 0 : c.gapY, hint: c.kind === "roll" ? "Your own roll size" : "Your own sheet size",
+      padding: pad, custom: true,
+    },
+  };
+}
+
+/** Saved custom sizes, as the API returns them. */
+export interface SavedLabelLayout extends LabelLayout { input: z.output<typeof customLayoutInput>; createdAt: string }
+
 export const labelPrintInput = z.object({
   ids: z.array(z.uuid()).min(1).max(5000),
-  layout: z.string().refine((v) => LABEL_LAYOUTS.some((l) => l.id === v), "Choose a label size"),
+  /** A built-in size id, the id of a size saved in the workspace, or "custom" together with `custom`. */
+  layout: z.string().min(1, "Choose a label size").max(60),
+  custom: customLayoutInput.optional(),
   copies: z.number().int().min(1).max(500).optional().default(1),
   /** Skip this many labels on the first sheet (to reuse a part-used sheet). */
-  skip: z.number().int().min(0).max(200).optional().default(0),
+  skip: z.number().int().min(0).max(479).optional().default(0),
   showName: z.boolean().optional().default(true),
   showExtra: z.boolean().optional().default(true),
   showText: z.boolean().optional().default(true),
@@ -463,9 +544,12 @@ export const labelPrintInput = z.object({
 });
 export type LabelPrintInput = z.input<typeof labelPrintInput>;
 
+/** Blank space inside a label (mm): the layout's own, or 6% of the width up to 2.5 mm. */
+export const labelPadding = (l: Pick<LabelLayout, "labelW" | "padding">) => l.padding ?? Math.min(2.5, l.labelW * 0.06);
+
 /** How big the bars come out on a label: module width in mm, and whether common scanners will read it. */
 export function labelFit(layout: LabelLayout, symbology: Symbology, value: string, opts: { showName?: boolean; showExtra?: boolean; showText?: boolean } = {}) {
-  const pad = Math.min(2.5, layout.labelW * 0.06);
+  const pad = labelPadding(layout);
   const L = barcodeLayout(symbology, value, { showText: opts.showText ?? true });
   const availW = layout.labelW - pad * 2;
   const moduleMm = availW / L.width;

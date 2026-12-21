@@ -7,7 +7,7 @@ import type { MenuOrder, MenuOrderSummary, OrderStatus } from "./menu.js";
 import type { LoyaltyEvent, LoyaltyMember, LoyaltySummary } from "./loyalty.js";
 import type { QueueTicket, QueueToday, SmsLog } from "./queue.js";
 import type { AssetStatus, InventoryItem, InventoryItemInput, InventoryMovement, InventorySummary, ItemKind, MovementInput } from "./inventory.js";
-import type { Barcode, BarcodeCheck, BarcodeImportResult, BarcodeLookup, BarcodeSequenceInput, BarcodeSummary, BarcodeInput, LabelPrintInput, LinkableItem, Symbology } from "./barcode.js";
+import type { CustomLayoutInput, LabelLayout, SavedLabelLayout, Barcode, BarcodeCheck, BarcodeImportResult, BarcodeLookup, BarcodeSequenceInput, BarcodeSummary, BarcodeInput, LabelPrintInput, LinkableItem, Symbology } from "./barcode.js";
 import type { CheckInResult, Ticket, TicketOrder, TicketOrderStatus, TicketSummary } from "./tickets.js";
 import type { AttendanceEvent, AttendanceStaff, AttendanceStaffInput, AttendanceToday, ClockKind, TimesheetRow } from "./attendance.js";
 import type { ReportStatus, VerifyBatch, VerifyBatchInput, VerifyCheck, VerifyReport, VerifyResult, VerifySerial, VerifySummary } from "./verify.js";
@@ -268,6 +268,11 @@ export class QrApi {
   barcodeStock(itemId: string, movement: MovementInput) { return this.req<{ item: InventoryItem; message: string }>("POST", "/barcodes/stock", { body: { itemId, movement } }); }
   async barcodeImage(id: string, format: "png" | "svg", q: { scale?: number; text?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/barcodes/${id}/image.${format}`, { query: q as Query })).blob(); }
   async renderBarcode(symbology: Symbology, value: string, format: "png" | "svg", q: { scale?: number; text?: boolean } = {}): Promise<Blob> { return (await this.raw("GET", `/barcodes/render.${format}`, { query: { symbology, value, ...q } as Query })).blob(); }
+  labelLayouts() { return this.req<{ layouts: LabelLayout[]; saved: SavedLabelLayout[] }>("GET", "/barcodes/layouts"); }
+  checkLabelLayout(b: CustomLayoutInput) { return this.req<{ ok: true; layout: LabelLayout } | { ok: false; error: string }>("POST", "/barcodes/layouts/check", { body: b }); }
+  saveLabelLayout(b: CustomLayoutInput) { return this.req<SavedLabelLayout>("POST", "/barcodes/layouts", { body: b }); }
+  updateLabelLayout(id: string, b: CustomLayoutInput) { return this.req<SavedLabelLayout>("PUT", `/barcodes/layouts/${id}`, { body: b }); }
+  deleteLabelLayout(id: string) { return this.req<{ ok: true }>("DELETE", `/barcodes/layouts/${id}`); }
   async barcodeLabelsPdf(b: Omit<LabelPrintInput, "ids"> & { ids?: string[]; filter?: { search?: string; symbology?: Symbology; batch?: string; linked?: boolean; itemId?: string } }): Promise<Blob> { return (await this.raw("POST", "/barcodes/labels.pdf", { body: b })).blob(); }
   async barcodesZip(b: { ids?: string[]; filter?: { search?: string; symbology?: Symbology; batch?: string }; format: "png" | "svg" }): Promise<Blob> { return (await this.raw("POST", "/barcodes/download.zip", { body: b })).blob(); }
   async barcodesCsv(q: { search?: string; symbology?: Symbology; batch?: string } = {}): Promise<Blob> { return (await this.raw("GET", "/barcodes/export.csv", { query: q as Query })).blob(); }
