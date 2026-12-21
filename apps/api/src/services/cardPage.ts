@@ -1,4 +1,4 @@
-import { CARD_SOCIAL_LABELS, encodeContent, vcardPayload, type CardTemplate } from "@qr/shared";
+import { CARD_SOCIAL_LABELS, encodeContent, fixWhatsappUrl, vcardPayload, whatsappLink, whatsappNumber, type CardTemplate } from "@qr/shared";
 
 /**
  * The hosted digital business card a dynamic contact (vCard) code opens: photo or initials, name,
@@ -104,13 +104,13 @@ export function cardPage(p: CardData, o: CardOptions): { title: string; body: st
   const web = webUrl(p.website);
   const email = validEmail(p.email) ? p.email.trim() : "";
   const callNumber = p.mobile || p.phone;
-  const wa = digits(p.whatsapp).replace(/^\+/, "");
+  const wa = whatsappLink(p.whatsapp);
   const mapUrl = p.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}` : null;
   const saveHref = `/r/${encodeURIComponent(o.code)}?download=1`;
 
   const actions = [
     callNumber ? { href: `tel:${digits(callNumber)}`, icon: ICON.phone, label: "Call" } : null,
-    wa ? { href: `https://wa.me/${wa}`, icon: ICON.whatsapp, label: "WhatsApp" } : null,
+    wa ? { href: wa, icon: ICON.whatsapp, label: "WhatsApp" } : null,
     email ? { href: `mailto:${email}`, icon: ICON.mail, label: "Email" } : null,
     web ? { href: web, icon: ICON.web, label: "Website" } : null,
     mapUrl ? { href: mapUrl, icon: ICON.map, label: "Directions" } : null,
@@ -119,7 +119,7 @@ export function cardPage(p: CardData, o: CardOptions): { title: string; body: st
   const rows = [
     p.mobile ? { href: `tel:${digits(p.mobile)}`, icon: ICON.mobile, label: "Mobile", value: p.mobile } : null,
     p.phone ? { href: `tel:${digits(p.phone)}`, icon: ICON.phone, label: "Work", value: p.phone } : null,
-    wa && digits(p.whatsapp) !== digits(p.mobile) ? { href: `https://wa.me/${wa}`, icon: ICON.whatsapp, label: "WhatsApp", value: p.whatsapp } : null,
+    wa && whatsappNumber(p.whatsapp) !== whatsappNumber(p.mobile) ? { href: wa, icon: ICON.whatsapp, label: "WhatsApp", value: p.whatsapp } : null,
     email ? { href: `mailto:${email}`, icon: ICON.mail, label: "Email", value: email } : null,
     web ? { href: web, icon: ICON.web, label: "Website", value: prettyUrl(web) } : null,
     p.address ? { href: mapUrl!, icon: ICON.map, label: "Address", value: p.address } : null,
@@ -147,7 +147,7 @@ export function cardPage(p: CardData, o: CardOptions): { title: string; body: st
 
   const share = encodeURIComponent(`${name}${p.title ? `, ${p.title}` : ""}${p.organization && name !== p.organization ? ` at ${p.organization}` : ""}: ${o.shareUrl}`);
   const socials = p.socials?.length
-    ? `<section class="vc-sec"><h2>Connect</h2><div class="vc-socials">${p.socials.map((s) => `<a href="${esc(webUrl(s.url) ?? "#")}" target="_blank" rel="noopener" aria-label="${esc(CARD_SOCIAL_LABELS[s.network] ?? "Link")}" title="${esc(CARD_SOCIAL_LABELS[s.network] ?? "Link")}">${SOCIAL_ICON[s.network] ?? SOCIAL_ICON.other}</a>`).join("")}</div></section>` : "";
+    ? `<section class="vc-sec"><h2>Connect</h2><div class="vc-socials">${p.socials.map((s) => `<a href="${esc(webUrl(fixWhatsappUrl(s.url)) ?? "#")}" target="_blank" rel="noopener" aria-label="${esc(CARD_SOCIAL_LABELS[s.network] ?? "Link")}" title="${esc(CARD_SOCIAL_LABELS[s.network] ?? "Link")}">${SOCIAL_ICON[s.network] ?? SOCIAL_ICON.other}</a>`).join("")}</div></section>` : "";
 
   const body = `<article class="vc t-${t}">
 <div class="vc-card">${top}

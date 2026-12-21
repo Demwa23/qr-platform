@@ -31,7 +31,9 @@ const schema = z.object({
   TRUST_PROXY: bool,
   SERVE_WEB_DIR: z.string().optional(),
 
-  STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+  // "db" keeps file bytes in PostgreSQL. It is the default on Render, whose free instances have no lasting disk:
+  // anything written to local storage there is lost on every restart or sleep.
+  STORAGE_DRIVER: z.enum(["local", "s3", "db"]).default(process.env.RENDER ? "db" : "local"),
   STORAGE_DIR: z.string().default("./storage"),
   S3_BUCKET: z.string().optional(),
   S3_REGION: z.string().optional(),

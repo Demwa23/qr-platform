@@ -3,6 +3,7 @@ import { PNG } from "pngjs";
 import { CARD_TEMPLATES } from "@qr/shared";
 import { api, authed, getApp, registerUser, type TestUser } from "./helpers.js";
 import { system } from "../src/db.js";
+import { storage } from "../src/services/storage.js";
 import { cardVcf, onColor, readCard, webUrl } from "../src/services/cardPage.js";
 
 function tinyPng(w = 6, h = 6): Buffer {
@@ -153,5 +154,34 @@ describe("digital business card (contact codes)", () => {
     const vcf = cardVcf(readCard({ firstName: "Jo", mobile: "+254700000000", whatsapp: "+254 700 000 000" }), null);
     expect(vcf).not.toContain("WhatsApp"); // same number as mobile, not repeated
     expect(vcf).not.toContain("PHOTO");
+  });
+
+  it("opens WhatsApp for numbers typed in local form (07…)", async () => {
+    const u = await registerUser();
+    const app = await getApp();
+    const qr = (await api(u, "POST", "/qr", { name: "Local", type: "vcard", kind: "dynamic", payload: {
+      firstName: "Otieno", mobile: "0712 345 678", whatsapp: "0799 000 111",
+      socials: [{ network: "other", url: "https://wa.me/0733111222" }],
+    } })).json();
+    const html = (await app.inject({ method: "GET", url: `/r/${qr.shortCode}` })).body;
+    expect(html).toContain('href="https://wa.me/254799000111"');
+    expect(html).toContain('href="https://wa.me/254733111222"');
+    expect(html).not.toContain("wa.me/0");
+  });
+
+  it("shows initials and still saves the contact when the photo's stored bytes are gone", async () => {
+    const u = await registerUser();
+    const app = await getApp();
+    const img = await uploadImage(u);
+    const qr = (await api(u, "POST", "/qr", { name: "Lost photo", type: "vcard", kind: "dynamic", payload: fullCard(img.id) })).json();
+    const key = (await system((db) => db.query(`SELECT storage_key FROM files WHERE id=$1`, [img.id]))).rows[0].storage_key;
+    await storage.remove(key);
+    const html = (await app.inject({ method: "GET", url: `/r/${qr.shortCode}` })).body;
+    expect(html).not.toContain(`/r/${qr.shortCode}/photo`);
+    expect(html).toContain("vc-initials");
+    const vcf = await app.inject({ method: "GET", url: `/r/${qr.shortCode}?download=1` });
+    expect(vcf.statusCode).toBe(200);
+    expect(vcf.body).toContain("FN:Wanjiku Kamau");
+    expect(vcf.body).not.toContain("PHOTO");
   });
 });
