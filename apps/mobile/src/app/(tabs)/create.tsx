@@ -75,10 +75,17 @@ export default function Create() {
             <Card>
               <Field label="Kind">
                 <View style={s.wrap}>
-                  <Chip label="Dynamic (editable, tracked)" active={kind === "dynamic"} onPress={() => setKind("dynamic")} />
-                  {!DYNAMIC_ONLY_TYPES.includes(type) && <Chip label="Static" active={kind === "static"} onPress={() => setKind("static")} />}
+                  <Chip label={type === "url" ? "Tracked link" : "Dynamic (editable, tracked)"} active={kind === "dynamic"} onPress={() => setKind("dynamic")} />
+                  {!DYNAMIC_ONLY_TYPES.includes(type) && <Chip label={type === "url" ? "Direct link" : "Static"} active={kind === "static"} onPress={() => setKind("static")} />}
                 </View>
               </Field>
+              {type === "url" && (
+                <Text style={s.hint}>
+                  {kind === "dynamic"
+                    ? "Scans open your website instantly through a short link, so you can count scans and change the website after printing."
+                    : "Direct link: the code holds your website address itself, with nothing in between. Scans aren't tracked and the link can't be changed after printing."}
+                </Text>
+              )}
               {limits && sub.data && kind === "dynamic" && limits.maxDynamicQr >= 0 && (
                 <Text style={s.hint}>{sub.data.usage.dynamicQr} of {limits.maxDynamicQr} dynamic codes used on your plan</Text>
               )}

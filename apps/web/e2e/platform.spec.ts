@@ -90,7 +90,7 @@ test("static Wi-Fi code with live studio preview", async ({ page }) => {
   await page.getByRole("button", { name: /Wi-Fi network/ }).click();
   await page.getByLabel("Network name (SSID)").fill("Lobby");
   await page.getByLabel("Password").fill("welcome-123");
-  await page.getByRole("radio", { name: /^static/ }).check();
+  await page.getByRole("radio", { name: /^static/i }).check();
   await page.getByRole("button", { name: "Next: design →" }).click();
   const preview = page.locator(".qr-preview").last();
   const before = await preview.innerHTML();
@@ -100,6 +100,20 @@ test("static Wi-Fi code with live studio preview", async ({ page }) => {
   await expect(preview.locator("text")).toHaveText("SCAN ME");
   await page.getByRole("button", { name: "Create QR code" }).click();
   await expect(page.getByRole("heading", { name: "Wi-Fi network code" })).toBeVisible();
+});
+
+test("URL code as a direct link encodes the website itself", async ({ page }) => {
+  await login(page, DEMO.email, DEMO.password);
+  await page.goto("/codes/new");
+  await expect(page.getByRole("radio", { name: /Tracked link/ })).toBeChecked();
+  await page.getByRole("radio", { name: /^Direct link/ }).check();
+  await expect(page.getByText(/Direct links skip QR Nexus completely/)).toBeVisible();
+  await page.getByLabel("Website URL").fill("https://direct.example.com/sale");
+  await page.getByRole("button", { name: "Next: design →" }).click();
+  await page.getByRole("button", { name: "Create QR code" }).click();
+  await expect(page.getByText("direct link", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Website URL")).toHaveValue("https://direct.example.com/sale");
+  await expect(page.getByRole("tab", { name: "Analytics" })).toHaveCount(0); // nothing to track
 });
 
 test("code list search and filters", async ({ page }) => {

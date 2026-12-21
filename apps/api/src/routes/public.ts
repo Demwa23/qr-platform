@@ -275,6 +275,19 @@ async function contactVcf(qr: any) {
   return cardVcf(p, photo);
 }
 
+/** Where a link-type code sends the scanner, or null when the code shows a page instead. */
+export function redirectTarget(type: string, p: any): string | null {
+  switch (type) {
+    case "url": return typeof p?.url === "string" ? p.url : null;
+    case "geo": return `https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}`;
+    case "email":
+    case "phone":
+    case "sms":
+      return encodeContent(type, p).replace(/^SMSTO:([^:]*):(.*)$/s, (_m, n, b) => `sms:${n}${b ? `?body=${encodeURIComponent(b)}` : ""}`);
+    default: return null;
+  }
+}
+
 export async function publicRoutes(app: FastifyInstance) {
   app.get("/health", async () => {
     await pool.query("SELECT 1");
@@ -284,13 +297,15 @@ export async function publicRoutes(app: FastifyInstance) {
   /** Dynamic QR redirect. Looked up on every scan so destination changes apply instantly. */
   app.get("/r/:code", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req, reply) => {
     const { code } = req.params as { code: string };
-    const brand = await getSetting<BrandSettings>("brand");
-    if (!CODE_RE.test(code)) return message(reply, 404, "QR code not found", "This code doesn't exist.", defaultLook(brand.name));
+    const notFoundPage = async (text: string) => message(reply, 404, "QR code not found", text, defaultLook((await getSetting<BrandSettings>("brand")).name));
+    if (!CODE_RE.test(code)) return notFoundPage("This code doesn't exist.");
     const qr = await loadForScan(code);
-    if (!qr) return message(reply, 404, "QR code not found", "This code doesn't exist or was deleted.", defaultLook(brand.name));
-    const look = await lookFor(qr, code);
+    if (!qr) return notFoundPage("This code doesn't exist or was deleted.");
     const blocked = unavailable(qr);
-    if (blocked) return message(reply, blocked[0], blocked[1], blocked[2], { ...look, reportUrl: qr.blocked_at ? null : look.reportUrl });
+    if (blocked) {
+      const look = await lookFor(qr, code);
+      return message(reply, blocked[0], blocked[1], blocked[2], { ...look, reportUrl: qr.blocked_at ? null : look.reportUrl });
+    }
 
     const download = (req.query as any)?.download === "1";
     if (download && (qr.type === "vcard" || qr.type === "event")) {
@@ -303,16 +318,13 @@ export async function publicRoutes(app: FastifyInstance) {
     // Record asynchronously so the redirect isn't delayed by analytics writes.
     recordScan(qr, scanMeta(req)).catch((e) => req.log.error({ err: e }, "failed to record scan"));
     reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer").header("X-Robots-Tag", "noindex");
+    // Link-type codes go straight to their destination: one database lookup, no page, no branding queries.
+    const target = redirectTarget(qr.type, qr.payload);
+    if (target) return reply.redirect(target, 302);
+
+    const look = await lookFor(qr, code);
     const p = qr.payload;
     switch (qr.type as QrType) {
-      case "url": return reply.redirect(p.url, 302);
-      case "geo": return reply.redirect(`https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}`, 302);
-      case "email":
-      case "phone":
-      case "sms": {
-        const target = encodeContent(qr.type, p).replace(/^SMSTO:([^:]*):(.*)$/s, (_m, n, b) => `sms:${n}${b ? `?body=${encodeURIComponent(b)}` : ""}`);
-        return reply.redirect(target, 302);
-      }
       case "vcard":
         return contactCard(reply, code, qr, look);
 
