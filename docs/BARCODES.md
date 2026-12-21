@@ -43,6 +43,13 @@ on the Barcodes page and the create form. Internal barcodes (Code 128, Code 39) 
   - A4 sheets: 21 (63.5 × 38.1 mm, Avery L7160), 24 (70 × 37 mm), 40 (52.5 × 29.7 mm), 65 (38.1 × 21.2 mm, L7651),
     8 (99.1 × 67.7 mm, L7165, cartons) and a 30-up plain-paper list.
   - Thermal rolls, one label per page: 50 × 25, 40 × 30, 58 × 40, 100 × 50 and 100 × 150 mm (4 × 6 in shipping).
+  - **Your own sizes** for any printer: choose "Custom size…" and enter the label width and height, labels across,
+    gap between labels and liner edge (rolls), or rows, margins, gaps and paper size (sheets, A4, Letter, A5, A3 or
+    any size). Inner margin can be set or left automatic. A drawing to scale shows the result, and the app says when
+    the labels don't fit the page. Name a size to save it for the whole workspace (up to 50); it then appears under
+    "Your sizes" on the web and in the mobile app. The mobile app can also print a custom roll size directly.
+  - Roll tip: measure one label, not the backing paper, and set the printer's paper size to the page size shown
+    (for a 3-across roll that is the whole row, e.g. 103 × 25 mm).
   - Options: copies of each, skip used labels on a part-used sheet, name, extra line, digits, cut lines.
   - The print dialog warns when bars would be thinner than scanners need (EAN/UPC 0.264 mm, ITF-14 0.495 mm,
     others 0.19 mm).
@@ -86,7 +93,10 @@ All under `/api/v1`, with the usual bearer token and `X-Org-Id`:
 | `GET /barcodes/lookup?code=` | What a scanned code is |
 | `POST /barcodes/stock` | `{ itemId, movement }` stock update after a scan |
 | `GET /barcodes/:id/image.png\|svg`, `GET /barcodes/render.png\|svg?symbology=&value=` | Images |
-| `POST /barcodes/labels.pdf` | `{ ids \| filter, layout, copies, skip, showName, showExtra, showText, outline }` |
+| `POST /barcodes/labels.pdf` | `{ ids \| filter, layout, custom?, copies, skip, showName, showExtra, showText, outline }`; `layout` is a preset id, a saved size id, or `"custom"` with `custom` |
+| `GET /barcodes/layouts` | Preset sizes and the workspace's saved sizes |
+| `POST /barcodes/layouts/check` | Validate a custom size `{ kind: roll\|sheet, labelW, labelH, cols, rows, pageW?, pageH?, marginTop, marginLeft, gapX, gapY, padding? }` (mm) |
+| `POST /barcodes/layouts`, `PUT /barcodes/layouts/:id`, `DELETE /barcodes/layouts/:id` | Save (with `name`), edit, delete a workspace size |
 | `POST /barcodes/download.zip`, `GET /barcodes/export.csv` | ZIP of images, CSV |
 
 ## Implementation

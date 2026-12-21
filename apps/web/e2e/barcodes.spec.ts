@@ -50,6 +50,17 @@ test("barcodes: create an EAN-13 with its check digit, link it to stock, print l
   const [pdf] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()]);
   expect(pdf.suggestedFilename()).toBe("barcode-labels-roll-50x25.pdf");
 
+  // Own printer size: a 3-across roll of 32 × 25 mm labels.
+  if (!(await page.getByLabel("Label size").isVisible())) await page.getByRole("button", { name: "Print labels" }).click();
+  await page.getByLabel("Label size").selectOption("custom");
+  await page.getByLabel("Label width (mm)").fill("32");
+  await page.getByLabel("Label height (mm)").fill("25");
+  await page.getByLabel("Labels across").fill("3");
+  await expect(page.getByText("Each page is one row: 100 × 25 mm").first()).toBeVisible();
+  const [custom] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download PDF" }).click()]);
+  expect(custom.suggestedFilename()).toBe("barcode-labels-32x25mm.pdf");
+  await page.keyboard.press("Escape");
+
   // Scanner: read the PNG like a camera would, then receive 5 bags.
   await page.getByRole("link", { name: "Scanner" }).click();
   await page.locator('input[type="file"]').setInputFiles(pngPath!);

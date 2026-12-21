@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  barcodeSequenceInput, checkBarcode, GS1_KENYA_PREFIX, LABEL_LAYOUTS, labelFit, renderBarcodeSvg, sequenceValues, SYMBOLOGIES, SYMBOLOGY_INFO,
+  barcodeSequenceInput, checkBarcode, customLayoutInput, GS1_KENYA_PREFIX, LABEL_LAYOUTS, labelFit, PAGE_SIZES, renderBarcodeSvg, resolveCustomLayout, sequenceValues, SYMBOLOGIES, SYMBOLOGY_INFO,
+  type CustomLayoutInput, type LabelLayout, type SavedLabelLayout,
   type Barcode, type BarcodeImportResult, type BarcodeLookup, type LinkableItem, type Symbology,
 } from "@qr/shared";
 import { Badge, Button, Card, Confirm, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Pagination, Select, Stat, useToast } from "../components/ui";
@@ -67,49 +68,178 @@ function ItemPicker({ value, onChange }: { value: { id: string; name: string } |
 
 // ---------------------------------------------------------------------------------------------------------------
 
+type CustomForm = { name: string; kind: "sheet" | "roll"; labelW: number; labelH: number; cols: number; rows: number; page: string; pageW: number; pageH: number; marginTop: number; marginLeft: number; gapX: number; gapY: number; padding: string };
+const DEFAULT_CUSTOM: CustomForm = { name: "", kind: "roll", labelW: 50, labelH: 30, cols: 1, rows: 1, page: "a4", pageW: 210, pageH: 297, marginTop: 0, marginLeft: 0, gapX: 2, gapY: 0, padding: "" };
+const LAST_LAYOUT = "qrn:last-label-layout";
+
+function toInput(f: CustomForm): CustomLayoutInput {
+  const sheet = f.kind === "sheet";
+  return {
+    name: f.name.trim(), kind: f.kind, labelW: f.labelW, labelH: f.labelH, cols: f.cols, rows: sheet ? f.rows : 1,
+    pageW: sheet ? f.pageW : undefined, pageH: sheet ? f.pageH : undefined, marginTop: sheet ? f.marginTop : 0, marginLeft: f.marginLeft,
+    gapX: f.cols > 1 ? f.gapX : 0, gapY: sheet && f.rows > 1 ? f.gapY : 0, padding: f.padding === "" ? undefined : Number(f.padding),
+  };
+}
+function fromInput(i: SavedLabelLayout["input"]): CustomForm {
+  const page = PAGE_SIZES.find((p) => p.w === i.pageW && p.h === i.pageH)?.id ?? (i.kind === "sheet" ? "other" : "a4");
+  return { name: i.name, kind: i.kind, labelW: i.labelW, labelH: i.labelH, cols: i.cols, rows: i.rows, page, pageW: i.pageW ?? 210, pageH: i.pageH ?? 297, marginTop: i.marginTop, marginLeft: i.marginLeft, gapX: i.gapX, gapY: i.gapY, padding: i.padding === undefined ? "" : String(i.padding) };
+}
+function resolveForm(f: CustomForm): { layout: LabelLayout } | { error: string } {
+  const p = customLayoutInput.safeParse(toInput(f));
+  if (!p.success) return { error: `Check the sizes: ${p.error.issues[0]?.path.join(".")} ${p.error.issues[0]?.message.toLowerCase()}` };
+  return resolveCustomLayout(p.data);
+}
+
+/** A to-scale drawing of the page and where each label sits. */
+function LayoutPreview({ layout }: { layout: LabelLayout }) {
+  const maxW = 260, maxH = 180;
+  const k = Math.min(maxW / layout.pageW, maxH / layout.pageH);
+  const cells: { x: number; y: number }[] = [];
+  for (let r = 0; r < Math.min(layout.rows, 40); r++) for (let c = 0; c < layout.cols; c++) cells.push({ x: layout.marginLeft + c * (layout.labelW + layout.gapX), y: layout.marginTop + r * (layout.labelH + layout.gapY) });
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <svg width={layout.pageW * k} height={layout.pageH * k} className="rounded border border-slate-300 bg-white shadow-sm" role="img" aria-label="Label layout preview">
+        {cells.map((c, i) => <rect key={i} x={c.x * k} y={c.y * k} width={layout.labelW * k} height={layout.labelH * k} rx={Math.min(2, layout.labelH * k / 6)} fill="#eff6ff" stroke="#2563eb" strokeWidth={0.8} />)}
+      </svg>
+      <span className="text-xs text-slate-500">{layout.kind === "roll" ? `Each page is one row: ${layout.pageW} × ${layout.pageH} mm` : `${layout.cols * layout.rows} labels on a ${layout.pageW} × ${layout.pageH} mm page`}</span>
+    </div>
+  );
+}
+
+function Num({ label, value, onChange, min = 0, max = 1000, step = 0.1, hint }: { label: string; value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number; hint?: string }) {
+  return <Field label={label} hint={hint}><Input type="number" inputMode="decimal" min={min} max={max} step={step} value={Number.isFinite(value) ? value : ""} onChange={(e) => onChange(e.target.value === "" ? NaN : Number(e.target.value))} /></Field>;
+}
+
+/** Any label size: sheets on any paper, or rolls of any width with one or more labels across. */
+function LabelSizeEditor({ f, setF }: { f: CustomForm; setF: (f: CustomForm) => void }) {
+  const set = (p: Partial<CustomForm>) => setF({ ...f, ...p });
+  const sheet = f.kind === "sheet";
+  return (
+    <div className="space-y-3 rounded-lg bg-slate-50 p-3">
+      <div className="flex gap-2" role="radiogroup" aria-label="Label type">
+        {(["roll", "sheet"] as const).map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={f.kind === k} onClick={() => set(k === "sheet" ? { kind: k, cols: Math.max(f.cols, 3), rows: Math.max(f.rows, 7) } : { kind: k, cols: 1 })}
+            className={`rounded-full border px-3 py-1 text-sm ${f.kind === k ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white"}`}>{k === "roll" ? "Roll (barcode printer)" : "Sheet (office printer)"}</button>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Num label="Label width (mm)" value={f.labelW} min={10} max={300} onChange={(n) => set({ labelW: n })} />
+        <Num label="Label height (mm)" value={f.labelH} min={5} max={300} onChange={(n) => set({ labelH: n })} />
+        <Num label="Labels across" value={f.cols} min={1} max={12} step={1} onChange={(n) => set({ cols: Math.round(n) })} hint={sheet ? undefined : "2 or 3 for multi-label rolls"} />
+        {f.cols > 1 && <Num label="Gap between labels across (mm)" value={f.gapX} max={50} onChange={(n) => set({ gapX: n })} />}
+        <Num label={sheet ? "Left margin (mm)" : "Liner edge to first label (mm)"} value={f.marginLeft} max={100} onChange={(n) => set({ marginLeft: n })} />
+        {sheet && (
+          <>
+            <Num label="Rows down" value={f.rows} min={1} max={40} step={1} onChange={(n) => set({ rows: Math.round(n) })} />
+            <Num label="Top margin (mm)" value={f.marginTop} max={100} onChange={(n) => set({ marginTop: n })} />
+            {f.rows > 1 && <Num label="Gap between rows (mm)" value={f.gapY} max={50} onChange={(n) => set({ gapY: n })} />}
+            <Field label="Paper">
+              <Select value={f.page} onChange={(e) => { const p = PAGE_SIZES.find((x) => x.id === e.target.value); set(p ? { page: p.id, pageW: p.w, pageH: p.h } : { page: "other" }); }}>
+                {PAGE_SIZES.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="other">Other size…</option>
+              </Select>
+            </Field>
+            {f.page === "other" && <><Num label="Paper width (mm)" value={f.pageW} min={30} max={500} onChange={(n) => set({ pageW: n })} /><Num label="Paper height (mm)" value={f.pageH} min={30} max={1000} onChange={(n) => set({ pageH: n })} /></>}
+          </>
+        )}
+        <Field label="Inner margin (mm)" hint="Blank: automatic"><Input type="number" min={0} max={20} step={0.1} value={f.padding} onChange={(e) => set({ padding: e.target.value })} /></Field>
+      </div>
+      {!sheet && <p className="text-xs text-slate-500">Measure the label itself, not the backing paper. In the printer settings, set the paper size to the page size shown below and turn off scaling.</p>}
+    </div>
+  );
+}
+
 export function PrintLabels({ open, onClose, ids, filter, sample }: { open: boolean; onClose: () => void; ids?: string[]; filter?: object; sample?: Barcode[] }) {
+  const s = useSession();
+  const qc = useQueryClient();
   const toast = useToast();
-  const [o, setO] = useState({ layout: "a4-21", copies: 1, skip: 0, showName: true, showExtra: true, showText: true, outline: false });
+  const sizes = useQuery({ queryKey: ["label-layouts", s.org?.id], queryFn: () => api.labelLayouts() });
+  const saved = sizes.data?.saved ?? [];
+  const [o, setO] = useState(() => ({ layout: localStorage.getItem(LAST_LAYOUT) ?? "a4-21", copies: 1, skip: 0, showName: true, showExtra: true, showText: true, outline: false }));
+  const [custom, setCustom] = useState<CustomForm>(DEFAULT_CUSTOM);
+  const [editing, setEditing] = useState<string | null>(null); // saved size being edited
   const [busy, setBusy] = useState(false);
-  const layout = LABEL_LAYOUTS.find((l) => l.id === o.layout)!;
+  const isCustom = o.layout === "custom";
+  const savedSel = saved.find((l) => l.id === o.layout);
+  const resolved = isCustom ? resolveForm(custom) : null;
+  const layout: LabelLayout | null = isCustom ? (resolved && "layout" in resolved ? resolved.layout : null) : savedSel ?? LABEL_LAYOUTS.find((l) => l.id === o.layout) ?? (sizes.isSuccess ? LABEL_LAYOUTS[0]! : null);
   const worst = useMemo(() => {
+    if (!layout) return null;
     for (const b of sample ?? []) {
       try { const f = labelFit(layout, b.symbology, b.value, o); if (!f.ok) return { b, f }; } catch { /* ignore */ }
     }
     return null;
   }, [layout, sample, o]);
+  const save = useMutation({
+    mutationFn: () => (editing ? api.updateLabelLayout(editing, toInput(custom)) : api.saveLabelLayout(toInput(custom))),
+    onSuccess: (l) => { toast(`Saved "${l.name}"`); qc.invalidateQueries({ queryKey: ["label-layouts", s.org?.id] }); setEditing(null); choose(l.id); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  const del = useMutation({
+    mutationFn: (id: string) => api.deleteLabelLayout(id),
+    onSuccess: () => { toast("Label size deleted"); qc.invalidateQueries({ queryKey: ["label-layouts", s.org?.id] }); choose("a4-21"); },
+    onError: (e) => toast(errorMessage(e), "error"),
+  });
+  const choose = (id: string) => { setO((x) => ({ ...x, layout: id, skip: 0 })); if (id !== "custom") localStorage.setItem(LAST_LAYOUT, id); };
   const count = ids?.length;
   const go = async () => {
+    if (!layout) return;
     setBusy(true);
     try {
-      saveBlob(await api.barcodeLabelsPdf({ ...o, ids, filter: ids ? undefined : filter }), `barcode-labels-${o.layout}.pdf`);
+      const file = layout.custom ? `${layout.labelW}x${layout.labelH}mm` : layout.id;
+      saveBlob(await api.barcodeLabelsPdf({ ...o, custom: isCustom ? toInput(custom) : undefined, ids, filter: ids ? undefined : filter }), `barcode-labels-${file}.pdf`);
       onClose();
     } catch (e) { toast(errorMessage(e), "error"); } finally { setBusy(false); }
   };
   return (
-    <Modal open={open} onClose={onClose} title={count ? `Print ${count} barcode${count === 1 ? "" : "s"}` : "Print barcodes"} footer={<>
+    <Modal open={open} onClose={onClose} wide title={count ? `Print ${count} barcode${count === 1 ? "" : "s"}` : "Print barcodes"} footer={<>
       <Button variant="secondary" onClick={onClose}>Cancel</Button>
-      <Button loading={busy} onClick={go}>Download PDF</Button>
+      <Button loading={busy} disabled={!layout} onClick={go}>Download PDF</Button>
     </>}>
-      <div className="space-y-4">
-        <Field label="Label size" hint={layout.hint}>
-          <Select value={o.layout} onChange={(e) => setO({ ...o, layout: e.target.value })}>
-            <optgroup label="A4 sheets (office printers)">{LABEL_LAYOUTS.filter((l) => l.kind === "sheet").map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>
-            <optgroup label="Label rolls (thermal printers)">{LABEL_LAYOUTS.filter((l) => l.kind === "roll").map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>
-          </Select>
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Copies of each"><Input type="number" min={1} max={500} value={o.copies} onChange={(e) => setO({ ...o, copies: Math.max(1, Number(e.target.value) || 1) })} /></Field>
-          {layout.kind === "sheet" && <Field label="Skip labels already used" hint="Start lower on a part-used sheet"><Input type="number" min={0} max={layout.cols * layout.rows - 1} value={o.skip} onChange={(e) => setO({ ...o, skip: Math.max(0, Number(e.target.value) || 0) })} /></Field>}
+      <div className="grid gap-5 md:grid-cols-[1fr_280px]">
+        <div className="space-y-4">
+          <Field label="Label size" hint={isCustom ? "Enter your labels' measurements below" : layout?.hint}>
+            <Select aria-label="Label size" value={o.layout} onChange={(e) => { setEditing(null); choose(e.target.value); }}>
+              {saved.length > 0 && <optgroup label="Your sizes">{saved.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>}
+              <optgroup label="A4 sheets (office printers)">{LABEL_LAYOUTS.filter((l) => l.kind === "sheet").map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>
+              <optgroup label="Label rolls (barcode printers)">{LABEL_LAYOUTS.filter((l) => l.kind === "roll").map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>
+              <option value="custom">Custom size… (any roll or sheet)</option>
+            </Select>
+          </Field>
+          {savedSel && s.can("qr:write") && (
+            <div className="-mt-2 flex gap-3 text-sm">
+              <button type="button" className="text-blue-600" onClick={() => { setCustom(fromInput(savedSel.input)); setEditing(savedSel.id); setO((x) => ({ ...x, layout: "custom" })); }}>Edit this size</button>
+              <button type="button" className="text-red-600" onClick={() => del.mutate(savedSel.id)}>Delete</button>
+            </div>
+          )}
+          {isCustom && (
+            <>
+              <LabelSizeEditor f={custom} setF={setCustom} />
+              {resolved && "error" in resolved && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{resolved.error}</p>}
+              {s.can("qr:write") && (
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="min-w-0 flex-1"><Field label="Save as (optional)"><Input maxLength={60} placeholder="e.g. Xprinter 40 × 30" value={custom.name} onChange={(e) => setCustom({ ...custom, name: e.target.value })} /></Field></div>
+                  <Button variant="secondary" loading={save.isPending} disabled={!layout} onClick={() => save.mutate()}>{editing ? "Update size" : "Save size"}</Button>
+                </div>
+              )}
+            </>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Copies of each"><Input type="number" min={1} max={500} value={o.copies} onChange={(e) => setO({ ...o, copies: Math.max(1, Number(e.target.value) || 1) })} /></Field>
+            {layout?.kind === "sheet" && <Field label="Skip labels already used" hint="Start lower on a part-used sheet"><Input type="number" min={0} max={layout.cols * layout.rows - 1} value={o.skip} onChange={(e) => setO({ ...o, skip: Math.max(0, Math.min(layout.cols * layout.rows - 1, Number(e.target.value) || 0)) })} /></Field>}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Check checked={o.showName} onChange={(v) => setO({ ...o, showName: v })} title="Name above the barcode" />
+            <Check checked={o.showExtra} onChange={(v) => setO({ ...o, showExtra: v })} title="Extra line (price) below" />
+            <Check checked={o.showText} onChange={(v) => setO({ ...o, showText: v })} title="Digits under the bars" />
+            <Check checked={o.outline} onChange={(v) => setO({ ...o, outline: v })} title="Cut lines" />
+          </div>
         </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <Check checked={o.showName} onChange={(v) => setO({ ...o, showName: v })} title="Name above the barcode" />
-          <Check checked={o.showExtra} onChange={(v) => setO({ ...o, showExtra: v })} title="Extra line (price) below" />
-          <Check checked={o.showText} onChange={(v) => setO({ ...o, showText: v })} title="Digits under the bars" />
-          <Check checked={o.outline} onChange={(v) => setO({ ...o, outline: v })} title="Cut lines" />
+        <div className="space-y-3">
+          {layout ? <LayoutPreview layout={layout} /> : <p className="text-sm text-slate-500">Enter a size that fits to see the layout.</p>}
+          {worst && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800"><b>{worst.b.value}:</b> {worst.f.tooSmallMessage}</p>}
+          <p className="text-xs text-slate-500">Print at <b>100% / Actual size</b> (turn off "Fit to page") so the labels line up and the bars keep their size. Test-scan one label before printing a full batch.</p>
         </div>
-        {worst && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800"><b>{worst.b.value}:</b> {worst.f.tooSmallMessage}</p>}
-        <p className="text-xs text-slate-500">Print at <b>100% / Actual size</b> (turn off "Fit to page") so the labels line up and the bars keep their size. Test-scan one label before printing a full batch.</p>
       </div>
     </Modal>
   );
