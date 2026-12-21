@@ -122,7 +122,7 @@ The callback URL is `${API_PUBLIC_URL}/api/v1/webhooks/shop-mpesa/<random token 
 
 | Variable | Notes |
 |---|---|
-| `STORAGE_DRIVER` | `local` (default; a disk volume) or `s3` |
+| `STORAGE_DRIVER` | `local` (default; a disk volume), `s3`, or `db` (bytes kept in PostgreSQL, table `file_blobs`; the default on Render, which has no lasting disk) |
 | `STORAGE_DIR` | Local path; `/data/storage` in the image |
 | `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_ENDPOINT` | For AWS S3 or a compatible store (Cloudflare R2, MinIO, Backblaze B2). `S3_ENDPOINT` is only needed for non-AWS stores. |
 

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { cardPage, cardVcf, readCard } from "../services/cardPage.js";
 import { templateCss } from "../services/pageTemplates.js";
-import { checkPollAnswers, encodeContent, isPageTemplate, pollPayload, type PageTemplate, type PollPayload, type QrType } from "@qr/shared";
+import { checkPollAnswers, encodeContent, fixWhatsappUrl, whatsappLink, isPageTemplate, pollPayload, type PageTemplate, type PollPayload, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { many, one, pool, system } from "../db.js";
 import { notFound } from "../errors.js";
@@ -90,7 +90,7 @@ async function productPage(reply: FastifyReply, code: string, productId: string 
   ].filter(([, v]) => v) as [string, string][];
   const contactRows = [
     c.phone ? `<a class="btn alt" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ""))}">Call ${esc(c.phone)}</a>` : "",
-    c.whatsapp ? `<a class="btn alt" href="https://wa.me/${esc(String(c.whatsapp).replace(/\D/g, ""))}" rel="noopener">WhatsApp</a>` : "",
+    whatsappLink(c.whatsapp) ? `<a class="btn alt" href="${esc(whatsappLink(c.whatsapp)!)}" rel="noopener">WhatsApp</a>` : "",
     c.email ? `<a class="btn alt" href="mailto:${esc(c.email)}">Email ${esc(c.email)}</a>` : "",
     c.website ? `<a class="btn alt" href="${safeHref(c.website)}" rel="noopener">Visit website</a>` : "",
   ].join("");
@@ -120,7 +120,7 @@ function landing(reply: FastifyReply, code: string, type: QrType, p: any, look: 
     case "event":
       return page(reply, 200, p.title, `<section class="card"><h1>${esc(p.title)}</h1><dl><dt>Starts</dt><dd>${esc(new Date(p.start).toUTCString())}</dd><dt>Ends</dt><dd>${esc(new Date(p.end).toUTCString())}</dd>${p.location ? `<dt>Location</dt><dd>${esc(p.location)}</dd>` : ""}</dl>${p.description ? `<p>${esc(p.description)}</p>` : ""}<a class="btn" href="${esc(code)}?download=1">Add to calendar</a></section>`, look);
     case "social":
-      return page(reply, 200, p.title, `<section class="card"><h1>${esc(p.title)}</h1>${p.description ? `<p>${esc(p.description)}</p>` : ""}${(p.links ?? []).map((l: any) => `<a class="btn" href="${safeHref(l.url)}" rel="noopener">${esc(l.label || NETWORK_LABEL[l.network] || "Link")}</a>`).join("")}</section>`, look);
+      return page(reply, 200, p.title, `<section class="card"><h1>${esc(p.title)}</h1>${p.description ? `<p>${esc(p.description)}</p>` : ""}${(p.links ?? []).map((l: any) => `<a class="btn" href="${safeHref(fixWhatsappUrl(l.url))}" rel="noopener">${esc(l.label || NETWORK_LABEL[l.network] || "Link")}</a>`).join("")}</section>`, look);
     case "document":
       return page(reply, 200, p.title, `<section class="card"><h1>${esc(p.title)}</h1>${p.description ? `<p>${esc(p.description)}</p>` : ""}<a class="btn" href="/r/${esc(code)}/file">Open document</a><a class="btn alt" href="/r/${esc(code)}/file?download=1">Download</a></section>`, look);
     default:
@@ -251,10 +251,14 @@ async function sendStored(reply: FastifyReply, file: any, download: boolean) {
 
 // ---------- contact (vCard) digital business cards ----------
 
-/** The card's own photo, when it still exists in the owner's files. */
+/**
+ * The card's own photo, when it still exists in the owner's files and its bytes are still stored
+ * (a photo whose bytes were lost shows initials instead of a broken image).
+ */
 async function cardPhoto(qr: any, photoFileId: string) {
   if (!photoFileId) return null;
-  return system((db) => one(db, `SELECT * FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [photoFileId, qr.org_id]));
+  const f = await system((db) => one(db, `SELECT * FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [photoFileId, qr.org_id]));
+  return f && (await storage.exists(f.storage_key)) ? f : null;
 }
 
 async function contactCard(reply: FastifyReply, code: string, qr: any, look: Look) {
@@ -271,14 +275,15 @@ async function contactCard(reply: FastifyReply, code: string, qr: any, look: Loo
 async function contactVcf(qr: any) {
   const p = readCard(qr.payload);
   const f = await cardPhoto(qr, p.photoFileId);
-  const photo = f && Number(f.size_bytes) <= 1024 * 1024 ? { mime: f.mime, data: await storage.get(f.storage_key) } : null;
+  const data = f && Number(f.size_bytes) <= 1024 * 1024 ? await storage.get(f.storage_key).catch(() => null) : null;
+  const photo = f && data ? { mime: f.mime, data } : null;
   return cardVcf(p, photo);
 }
 
 /** Where a link-type code sends the scanner, or null when the code shows a page instead. */
 export function redirectTarget(type: string, p: any): string | null {
   switch (type) {
-    case "url": return typeof p?.url === "string" ? p.url : null;
+    case "url": return typeof p?.url === "string" ? fixWhatsappUrl(p.url) : null;
     case "geo": return `https://www.google.com/maps/search/?api=1&query=${p.latitude},${p.longitude}`;
     case "email":
     case "phone":

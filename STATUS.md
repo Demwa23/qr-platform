@@ -45,8 +45,8 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 
 | Suite | Result |
 |---|---|
-| Shared package (vitest) | 54 / 54 passed (2026-12-21) |
-| API integration against PostgreSQL 16 (vitest) | 158 / 158 passed, in 27 files (2026-12-21) |
+| Shared package (vitest) | 60 / 60 passed (2026-12-21) |
+| API integration against PostgreSQL 16 (vitest) | 163 / 163 passed, in 28 files, with `STORAGE_DRIVER=db` (2026-12-21) |
 | Mobile unit (vitest) | 8 / 8 passed |
 | Type check: shared, API, web, mobile | 0 errors |
 | Mobile lint (`expo lint`) | 0 problems |
@@ -58,6 +58,7 @@ Launch now depends on external accounts, credentials and owner decisions (see th
 
 - **Queue SMS:** sending was tested against a simulated Africa's Talking API. Real texts need `SMS_PROVIDER=africastalking`, `AT_USERNAME`, `AT_API_KEY` and optionally `AT_SENDER_ID` (docs/ENVIRONMENT.md). Without them queues work, with no SMS.
 - **Barcodes:** scanning was tested by decoding rendered PNGs and rasterised label PDFs with zxing and in the web Scanner, not with a handheld scanner or a phone camera. Print one label and test-scan it before a full run, and print at 100% scale. GS1 numbers must be bought from GS1 Kenya; the app only prints them.
+- **File storage on Render:** uploads now live in PostgreSQL (`file_blobs`). Photos, logos and files uploaded before 2026-12-21 were on Render's wiped disk and must be uploaded again; their cards show initials until then.
 - **Business tools:** browser e2e covers the queue only; the other seven tools are covered by API integration tests and type checks. Mobile screens were type-checked and linted, not run on a device.
 
 - **Pay codes:** tested against simulated Daraja responses. Real STK pushes need a shop's own Daraja app (sandbox keys work for a trial). Card payments for shops are not included: taking card money for shops needs Stripe Connect, so the shop is the merchant of record.

@@ -43,6 +43,9 @@ services:
         sync: false
       - key: AT_SENDER_ID
         sync: false
+      # No lasting disk on the free plan: keep uploaded photos, logos and files in PostgreSQL.
+      - key: STORAGE_DRIVER
+        value: db
       - key: TRUST_PROXY
         value: "true"
       - key: RUN_WORKER_IN_PROCESS
