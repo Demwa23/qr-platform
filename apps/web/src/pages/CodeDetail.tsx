@@ -125,7 +125,7 @@ function Overview({ qr }: { qr: QrCode }) {
   useEffect(() => setOrgRefs(toRefs(qr)), [qr]);
   // Poll questions are content, not a destination: every plan can edit them. A Pay code's amount and wording are too;
   // only moving it to another M-Pesa account is gated (by the API).
-  const lockedDestination = qr.kind === "dynamic" && qr.type !== "poll" && qr.type !== "pay" && !isSolution(qr.type) && lim && !lim.editableDestinations;
+  const lockedDestination = qr.kind === "dynamic" && qr.type !== "poll" && qr.type !== "pay" && qr.type !== "business" && !isSolution(qr.type) && lim && !lim.editableDestinations;
   const sol = SOLUTIONS[qr.type];
   const isPoll = qr.type === "poll";
   const errors = useMemo(() => validatePayload(qr.type, payload), [qr.type, payload]);
@@ -153,11 +153,12 @@ function Overview({ qr }: { qr: QrCode }) {
           </div>
         )}
         {qr.type === "pay" && s.can("payments:read") && <PayCodePayments qrId={qr.id} />}
-        <Card title={isPoll ? "Questions" : sol ? sol.settings : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
-          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{isPoll ? "Save poll" : sol ? sol.save : qr.type === "pay" ? "Save payment settings" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
+        <Card title={isPoll ? "Questions" : sol ? sol.settings : qr.type === "pay" ? "Payment settings" : qr.type === "business" ? "Business page" : qr.kind === "dynamic" ? "Destination" : "Content"} actions={editable && contentChanged && (
+          <Button loading={save.isPending} disabled={Object.keys(errors).length > 0} onClick={() => save.mutate({ payload })}>{isPoll ? "Save poll" : sol ? sol.save : qr.type === "pay" ? "Save payment settings" : qr.type === "business" ? "Save page" : qr.kind === "dynamic" ? "Update destination" : "Save content"}</Button>
         )}>
           {qr.kind === "static" && editable && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Static codes encode their content directly. Changing it creates a different image, so codes you already printed will keep the old content.</p>}
           {qr.kind === "dynamic" && <p className="mb-3 text-xs text-slate-500">{isPoll ? "Changes show on the answer page immediately. Results stay attached to each question; answers to options you remove are no longer counted." : sol ? "Changes show on the scan page immediately, with no reprinting." : "Changes apply to every printed copy immediately. Previous destinations are kept in the change history."}</p>}
+          {qr.type === "business" && lim && !lim.editableDestinations && <p className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">On your plan you can change the page's wording, hours, images, colours and facilities at any time. Changing its links (button, website, map link, social channels) needs the Starter plan or higher.</p>}
           {lockedDestination && <div className="mb-3"><UpgradePrompt compact title="Changing a dynamic code's destination needs the Starter plan or higher">Your code keeps working and tracking scans. Upgrade to point it somewhere new without reprinting.</UpgradePrompt></div>}
           <fieldset disabled={!editable || !!lockedDestination}><ContentForm type={qr.type} value={payload} onChange={setPayload} errors={errors} showErrors={contentChanged} /></fieldset>
         </Card>

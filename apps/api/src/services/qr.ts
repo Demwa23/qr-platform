@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, PAGE_TEMPLATE_IDS, QR_TYPES, vcardPayload, type QrCode, type QrType } from "@qr/shared";
+import { businessPayload, DYNAMIC_ONLY_TYPES, encodeContent, normalizeStyle, parsePayload, PAGE_TEMPLATE_IDS, QR_TYPES, vcardPayload, type QrCode, type QrType } from "@qr/shared";
 import { config } from "../config.js";
 import { one, many, type Db } from "../db.js";
 import { badRequest, conflict, notFound, planLimit, forbidden } from "../errors.js";
@@ -86,6 +86,11 @@ export async function assertDestinationAllowed(db: Db, type: QrType, payload: an
   if (type === "url") urls.push(payload.url);
   if (type === "vcard" && payload.website) urls.push(payload.website);
   if (type === "social") for (const l of payload.links ?? []) urls.push(l.url);
+  if (type === "business") {
+    urls.push(payload.button?.url, payload.contact?.website, payload.location?.url);
+    for (const l of payload.socials ?? []) urls.push(l.url);
+  }
+  for (let i = urls.length - 1; i >= 0; i--) if (!urls[i]) urls.splice(i, 1);
   for (const u of urls) {
     let host: string;
     try {
@@ -156,6 +161,13 @@ async function assertContentRefs(db: Db, orgId: string, type: QrType, payload: a
     const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [payload.photoFileId, orgId]);
     if (!f) throw badRequest("Upload the photo first");
   }
+  if (type === "business") {
+    for (const [key, what] of [["coverFileId", "cover image"], ["logoFileId", "logo"], ["welcomeFileId", "welcome screen image"]] as const) {
+      if (!payload[key]) continue;
+      const f = await one(db, `SELECT id FROM files WHERE id=$1 AND org_id=$2 AND kind IN ('image','logo')`, [payload[key], orgId]);
+      if (!f) throw badRequest(`Upload the ${what} first`);
+    }
+  }
   return null;
 }
 
@@ -220,6 +232,12 @@ export async function getQrRow(db: Db, orgId: string, id: string) {
 
 /** The part of a payload that counts as its destination. A business card's design (template, colour, photo) is not. */
 function destinationOf(type: QrType, payload: any) {
+  // A business page's wording, hours, images and colours are page content every plan can edit; its links are its destinations.
+  if (type === "business" && payload) {
+    const p = businessPayload.safeParse(payload);
+    const d: any = p.success ? p.data : payload;
+    return { button: d.button?.url ?? "", website: d.contact?.website ?? "", map: d.location?.url ?? "", socials: (d.socials ?? []).map((s: any) => s.url) };
+  }
   if (type !== "vcard" || !payload) return payload;
   // Codes saved before card designs existed lack the newer fields; fill defaults so they compare equal.
   const parsed = vcardPayload.safeParse(payload);

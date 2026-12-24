@@ -11,7 +11,7 @@ import { Studio } from "../components/Studio";
 import { hasScanPage } from "../components/PageTemplates";
 import { errorMessage, isPlanLimit } from "../lib/util";
 
-export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳", menu: "🍽", review: "⭐", loyalty: "🎁", verify: "🛡", attendance: "🕘", ticket: "🎟", inventory: "📦", queue: "🔢" };
+export const ICONS: Record<QrType, string> = { url: "🔗", text: "✎", email: "✉", phone: "☎", sms: "💬", wifi: "📶", vcard: "👤", geo: "📍", event: "📅", product: "🏷", social: "♥", document: "📄", poll: "📊", pay: "💳", menu: "🍽", review: "⭐", loyalty: "🎁", verify: "🛡", attendance: "🕘", ticket: "🎟", inventory: "📦", queue: "🔢", business: "🏪" };
 const DESCRIPTIONS: Record<QrType, string> = {
   url: "Open a website or landing page", text: "Show a short message", email: "Start an email", phone: "Call a number", sms: "Send a text message",
   wifi: "Join a Wi-Fi network", vcard: "Save a contact", geo: "Open a map location", event: "Add to calendar",
@@ -26,6 +26,7 @@ const DESCRIPTIONS: Record<QrType, string> = {
   verify: "Anti-counterfeit labels buyers scan to check a product is genuine",
   loyalty: "Digital stamp card customers keep on their phone",
   review: "Customer ratings and complaints, with alerts",
+  business: "Your business on one page: hours, contact, location, socials",
 };
 
 /** URL codes call the two kinds "tracked link" and "direct link", which says plainly what a scan does. */
@@ -122,15 +123,15 @@ export default function CreateCode() {
               ))}
             </div>
           </Card>
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <Card title="Content">
+          <div className={`grid gap-6 ${type === "business" ? "" : "lg:grid-cols-[1fr_320px]"}`}>
+            <Card title={type === "business" ? "Add content to the Business Page" : "Content"}>
               <ContentForm type={type} value={payload} onChange={setPayload} errors={errors} showErrors={showErrors} />
               {type === "product" && payload.productId && <p className="mt-3 text-xs text-slate-500">Tip: you can also create the code from the product page.</p>}
               {type === "pay" && <p className="mt-3 text-xs text-slate-500">After you print it, customers scan the code, enter their phone number and approve the M-Pesa prompt. Each payment shows up under Payments.</p>}
             </Card>
             <Card title="Settings">
               <div className="space-y-4">
-                <Field label="Name" hint="Only you see this."><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${QR_TYPE_LABELS[type]} code`} maxLength={120} /></Field>
+                <Field label={type === "business" ? "QR code name" : "Name"} hint="Only you see this."><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={`${QR_TYPE_LABELS[type]} code`} maxLength={120} /></Field>
                 <Field label="Type of code">
                   <div className="space-y-2">
                     {(["dynamic", "static"] as const).map((k) => (

@@ -14,6 +14,10 @@ import type { Db } from "../db.js";
 import { MIME, renderExport, type ExportFormat } from "../services/export.js";
 import { assertRefs, createQr, createQrSchema, deleteQr, encodedFor, getQrRow, listQr, listQuerySchema, mapQr, updateQr, updateQrSchema } from "../services/qr.js";
 import { assertExportFormat, assertFeature } from "../services/plans.js";
+import { BUSINESS_IMAGE_SLOTS, businessImageId, businessPage, readBusiness, type BusinessImageSlot } from "../services/businessPage.js";
+import { effectiveBranding } from "../services/branding.js";
+import { storage } from "../services/storage.js";
+import { defaultLook, page } from "./public.js";
 
 const downloadQuery = z.object({
   format: z.enum(["png", "svg", "pdf"]).default("png"),
@@ -55,6 +59,33 @@ export async function qrRoutes(app: FastifyInstance) {
     const buf = await renderExport(content, style, body.format as ExportFormat, body.size);
     reply.header("X-Style-Warnings", encodeURIComponent(JSON.stringify(styleWarnings(style))));
     return reply.type(MIME[body.format as ExportFormat]).send(buf);
+  });
+
+  /**
+   * Live preview of a hosted business page while it is being edited. Renders the unsaved payload exactly like a scan
+   * would; the workspace's own images are inlined as data URLs so the preview needs no public link.
+   */
+  app.post("/qr/page-preview", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req, reply) => {
+    const ctx = await requireOrg(req, "qr:read");
+    const body = parse(z.object({ type: z.literal("business"), payload: z.record(z.string(), z.unknown()), welcome: z.boolean().default(false) }), req.body);
+    const p = readBusiness(body.payload, "Your company name");
+    const brand = await getSetting<BrandSettings>("brand");
+    const { org, files } = await ctx.tx(async (db) => {
+      const { plan } = await getOrgPlan(db, ctx.orgId);
+      const o = await one(db, `SELECT name, branding FROM organizations WHERE id=$1`, [ctx.orgId]);
+      const ids = BUSINESS_IMAGE_SLOTS.map((s) => businessImageId(p, s)).filter(Boolean);
+      const rows = ids.length ? await many(db, `SELECT id, mime, storage_key, size_bytes FROM files WHERE id = ANY($1::uuid[]) AND org_id=$2 AND kind IN ('image','logo')`, [ids, ctx.orgId]) : [];
+      return { org: effectiveBranding(plan, { name: o.name, branding: o.branding }, null), files: rows };
+    });
+    const images: Partial<Record<BusinessImageSlot, string>> = {};
+    for (const slot of BUSINESS_IMAGE_SLOTS) {
+      const f = files.find((r) => r.id === businessImageId(p, slot));
+      if (!f) continue;
+      const data = await storage.get(f.storage_key).catch(() => null);
+      if (data) images[slot] = `data:${f.mime};base64,${data.toString("base64")}`;
+    }
+    const out = businessPage(p, { code: "PREVIEW", images, brandColor: org.primaryColor, shareUrl: "https://example.com", preview: { welcome: body.welcome } });
+    return page(reply, 200, out.title, out.body, { ...defaultLook(brand.name), poweredBy: org.poweredBy, reportUrl: null }, { css: out.css });
   });
 
   /** Bulk editing: status, folder, tags, campaign, branch, client, category, expiry, owner and delete for up to 500 codes. */

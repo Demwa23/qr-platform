@@ -67,3 +67,21 @@ describe("barcode scanning helpers", () => {
     expect(isLinear("itf14")).toBe(true);
   });
 });
+
+describe("business page form", () => {
+  it("tidies typed opening times", async () => {
+    const { normalizeTimeInput } = await import("../src/lib/payload");
+    expect(normalizeTimeInput("9")).toBe("09:00");
+    expect(normalizeTimeInput("930")).toBe("09:30");
+    expect(normalizeTimeInput("1730")).toBe("17:30");
+    expect(normalizeTimeInput("7:5")).toBe("07:05");
+    expect(normalizeTimeInput("19.30")).toBe("19:30");
+    expect(normalizeTimeInput("25:00")).toBe("25:00");
+    expect(normalizeTimeInput("noon")).toBe("noon");
+  });
+
+  it("starts from a valid page once a company name is typed", () => {
+    expect(validatePayload("business", { ...DEFAULT_PAYLOADS.business })).toHaveProperty("company");
+    expect(validatePayload("business", { ...DEFAULT_PAYLOADS.business, company: "Duka" })).toEqual({});
+  });
+});

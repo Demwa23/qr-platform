@@ -184,6 +184,10 @@ export class QrApi {
   async downloadQr(id: string, format: "png" | "svg" | "pdf", size = 1024): Promise<Blob> {
     return (await this.raw("GET", `/qr/${id}/download`, { query: { format, size } })).blob();
   }
+  /** HTML of a hosted business page for the editor's live preview (unsaved content; images inlined). */
+  async previewBusinessPage(payload: Record<string, unknown>, welcome = false): Promise<string> {
+    return (await this.raw("POST", "/qr/page-preview", { body: { type: "business", payload, welcome } })).text();
+  }
   async previewQr(b: { type: QrType; payload: Record<string, unknown>; style?: QrStyleInput; kind?: QrKind; format?: "png" | "svg"; size?: number }): Promise<Blob> {
     return (await this.raw("POST", "/qr/preview", { body: b })).blob();
   }

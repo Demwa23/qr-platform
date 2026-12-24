@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { cardPage, cardVcf, readCard } from "../services/cardPage.js";
+import { BUSINESS_IMAGE_SLOTS, businessImageId, businessPage, businessVcf, readBusiness, type BusinessImageSlot } from "../services/businessPage.js";
 import { templateCss } from "../services/pageTemplates.js";
 import { checkPollAnswers, encodeContent, fixWhatsappUrl, whatsappLink, isPageTemplate, pollPayload, type PageTemplate, type PollPayload, type QrType } from "@qr/shared";
 import { config } from "../config.js";
@@ -280,6 +281,24 @@ async function contactVcf(qr: any) {
   return cardVcf(p, photo);
 }
 
+// ---------- business pages ----------
+
+/** An image of a business page (cover, logo, welcome screen) when the file is still the org's and its bytes still exist. */
+async function businessImage(qr: any, slot: BusinessImageSlot) {
+  const id = businessImageId(readBusiness(qr.payload), slot);
+  return cardPhoto(qr, id);
+}
+
+async function businessCodePage(reply: FastifyReply, code: string, qr: any, look: Look) {
+  const p = readBusiness(qr.payload);
+  const images: Partial<Record<BusinessImageSlot, string>> = {};
+  const files = await Promise.all(BUSINESS_IMAGE_SLOTS.map((slot) => cardPhoto(qr, businessImageId(p, slot))));
+  BUSINESS_IMAGE_SLOTS.forEach((slot, i) => { if (files[i]) images[slot] = `/r/${code}/image/${slot}`; });
+  const bp = businessPage(p, { code, images, brandColor: look.primaryColor, shareUrl: `${config.SHORT_URL_BASE.replace(/\/$/, "")}/${code}` });
+  // The page carries its own logo and colours, so the generic brand header and page design are left out.
+  return page(reply, 200, bp.title, bp.body, { ...look, logoUrl: null, name: look.platform, template: "classic" }, { css: bp.css });
+}
+
 /** Where a link-type code sends the scanner, or null when the code shows a page instead. */
 export function redirectTarget(type: string, p: any): string | null {
   switch (type) {
@@ -313,8 +332,8 @@ export async function publicRoutes(app: FastifyInstance) {
     }
 
     const download = (req.query as any)?.download === "1";
-    if (download && (qr.type === "vcard" || qr.type === "event")) {
-      const body = qr.type === "event" ? `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//QR Nexus//EN\n${encodeContent("event", qr.payload)}\nEND:VCALENDAR\n` : await contactVcf(qr);
+    if (download && (qr.type === "vcard" || qr.type === "event" || qr.type === "business")) {
+      const body = qr.type === "event" ? `BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//QR Nexus//EN\n${encodeContent("event", qr.payload)}\nEND:VCALENDAR\n` : qr.type === "business" ? businessVcf(readBusiness(qr.payload)) : await contactVcf(qr);
       return reply
         .type(qr.type === "event" ? "text/calendar; charset=utf-8" : "text/vcard; charset=utf-8")
         .header("Content-Disposition", `attachment; filename="${qr.type === "event" ? "event.ics" : "contact.vcf"}"`)
@@ -332,6 +351,8 @@ export async function publicRoutes(app: FastifyInstance) {
     switch (qr.type as QrType) {
       case "vcard":
         return contactCard(reply, code, qr, look);
+      case "business":
+        return businessCodePage(reply, code, qr, look);
 
       case "product":
         return productPage(reply, code, qr.product_id ?? p.productId, look);
@@ -452,6 +473,16 @@ export async function publicRoutes(app: FastifyInstance) {
     const qr = await loadForScan(code);
     if (!qr || qr.type !== "vcard" || unavailable(qr)) throw notFound("File");
     const f = await cardPhoto(qr, readCard(qr.payload).photoFileId);
+    if (!f) throw notFound("File");
+    return sendStored(reply, f, false);
+  });
+
+  /** Cover, logo and welcome-screen images of a business page. */
+  app.get("/r/:code/image/:slot", async (req, reply) => {
+    const { code, slot } = parse(z.object({ code: z.string().regex(CODE_RE), slot: z.enum(BUSINESS_IMAGE_SLOTS) }), req.params);
+    const qr = await loadForScan(code);
+    if (!qr || qr.type !== "business" || unavailable(qr)) throw notFound("File");
+    const f = await businessImage(qr, slot);
     if (!f) throw notFound("File");
     return sendStored(reply, f, false);
   });

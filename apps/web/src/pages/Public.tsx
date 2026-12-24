@@ -76,7 +76,7 @@ const FEATURES = [
   { icon: "★", title: "White-label for agencies", text: "Run codes for many clients, each with their own logo, colours and reports." },
   { icon: "⚿", title: "API", text: "Create and update codes from your systems with scoped, rate-limited keys." },
 ];
-const TYPES = ["Website link", "Product page", "Social media", "PDF / document", "Contact card (vCard)", "Wi-Fi", "Email", "Phone call", "SMS", "Location", "Event", "Text"];
+const TYPES = ["Website link", "Business page", "Product page", "Social media", "PDF / document", "Contact card (vCard)", "Wi-Fi", "Email", "Phone call", "SMS", "Location", "Event", "Text"];
 
 export function Landing() {
   useSeo(SEO["/"]);
