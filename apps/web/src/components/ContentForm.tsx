@@ -7,6 +7,7 @@ import { api, useSession } from "../lib/session";
 import { errorMessage } from "../lib/util";
 import { PollBuilder } from "./PollBuilder";
 import { CardForm } from "./CardForm";
+import { BusinessForm } from "./BusinessForm";
 import { PayForm } from "./PayForm";
 import { MenuBuilder } from "../features/menu";
 import { QueueForm } from "../features/queue";
@@ -105,6 +106,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: { typ
           <button type="button" className="text-left text-sm text-blue-600 sm:col-span-2" onClick={() => navigator.geolocation?.getCurrentPosition((p) => onChange({ ...value, latitude: +p.coords.latitude.toFixed(6), longitude: +p.coords.longitude.toFixed(6) }))}>Use my current location</button>
         </div>
       );
+    case "business":
+      return <BusinessForm value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "poll":
       return <PollBuilder value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "pay":

@@ -1,7 +1,7 @@
 import { PAGE_TEMPLATES, type PageTemplate, type QrType } from "@qr/shared";
 
 /** Types whose scans redirect straight to an app (or, for contacts, open the business card designs). */
-const NO_PAGE: QrType[] = ["url", "geo", "email", "phone", "sms", "vcard"];
+const NO_PAGE: QrType[] = ["url", "geo", "email", "phone", "sms", "vcard", "business"];
 export const hasScanPage = (type: QrType) => !NO_PAGE.includes(type);
 
 const LOOK: Record<PageTemplate, { bg: string; card: string; text: string; head?: (c: string) => string; serif?: boolean; radius: string; shadow: string; border?: string }> = {

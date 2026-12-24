@@ -28,7 +28,7 @@ export default function CodeDetail() {
   const tab: Tab = picked ?? (isPoll ? "responses" : sol ? "work" : "overview");
   const tabs: [Tab, string][] = [...(isPoll ? ([["responses", "Responses"]] as [Tab, string][]) : []), ...(sol ? ([["work", sol.tab]] as [Tab, string][]) : []), ["overview", "Overview"],
     ...(qr.type === "pay" ? ([["payments", "Payments"]] as [Tab, string][]) : []),
-    ["content", isPoll ? "Questions" : sol ? sol.settings : qr.type === "pay" ? "Payment settings" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
+    ["content", isPoll ? "Questions" : sol ? sol.settings : qr.type === "pay" ? "Payment settings" : qr.type === "business" ? "Business page" : qr.kind === "dynamic" ? "Destination" : "Content"], ["design", "Design"],
     ...(qr.kind === "dynamic" ? ([["analytics", "Analytics"], ["history", "History"]] as [Tab, string][]) : [])];
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={90}>

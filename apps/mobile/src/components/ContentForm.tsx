@@ -16,6 +16,7 @@ import { AttendanceFields } from "./solutions/attendance";
 import { VerifyFields } from "./solutions/verify";
 import { LoyaltyFields } from "./solutions/loyalty";
 import { ReviewFields } from "./solutions/reviews";
+import { BusinessFields } from "./Business";
 
 type V = Record<string, any>;
 
@@ -123,6 +124,8 @@ export function ContentForm({ type, value, onChange, errors, showErrors }: {
       return <LoyaltyFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "review":
       return <ReviewFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
+    case "business":
+      return <BusinessFields value={value} onChange={onChange} errors={errors} showErrors={showErrors} />;
     case "document":
       return <DocumentField value={value} onChange={onChange} error={err("fileId")} />;
   }
